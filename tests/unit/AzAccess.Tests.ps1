@@ -115,3 +115,31 @@ Describe 'Get-AzRegionAbbreviation' {
         foreach ($region in $terraform.Keys) { $powershell[$region] | Should -Be $terraform[$region] }
     }
 }
+
+Describe 'ConvertFrom-LogAnalyticsTable' {
+    It 'maps each row to an object using the column names' {
+        $table = [pscustomobject]@{
+            columns = @([pscustomobject]@{ name = 'Caller' }, [pscustomobject]@{ name = 'Requests' })
+            rows    = @(, @('user@example.com', 3)) + @(, @('app-id', 7))
+        }
+        $rows = @(ConvertFrom-LogAnalyticsTable -Table $table)
+        $rows.Count | Should -Be 2
+        $rows[0].Caller | Should -Be 'user@example.com'
+        $rows[1].Requests | Should -Be 7
+    }
+
+    It 'decodes dynamic columns returned as JSON text' {
+        $table = [pscustomobject]@{
+            columns = @([pscustomobject]@{ name = 'Operations'; type = 'dynamic' }, [pscustomobject]@{ name = 'Note'; type = 'string' })
+            rows    = @(, @('["GetBlob","PutBlob"]', '[not json]'))
+        }
+        $row = ConvertFrom-LogAnalyticsTable -Table $table
+        $row.Operations | Should -Be @('GetBlob', 'PutBlob')
+        $row.Note | Should -Be '[not json]'
+    }
+
+    It 'returns nothing for an empty result' {
+        $table = [pscustomobject]@{ columns = @([pscustomobject]@{ name = 'Caller' }); rows = @() }
+        @(ConvertFrom-LogAnalyticsTable -Table $table).Count | Should -Be 0
+    }
+}

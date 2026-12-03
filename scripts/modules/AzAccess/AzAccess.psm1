@@ -155,4 +155,55 @@ function Get-AzRegionAbbreviation {
     return $script:RegionAbbreviations[$key]
 }
 
-Export-ModuleMember -Function Invoke-AzCli, Test-AzActionAllowed, ConvertTo-RedactedText, Get-AzRegionAbbreviation
+function ConvertFrom-LogAnalyticsTable {
+    <#
+    .SYNOPSIS
+        Converts a table from the Log Analytics query API (columns + rows) into objects.
+    .EXAMPLE
+        ConvertFrom-LogAnalyticsTable -Table $response.tables[0]
+    #>
+    [CmdletBinding()]
+    [OutputType([pscustomobject[]])]
+    param([Parameter(Mandatory)][object]$Table)
+
+    $columns = @($Table.columns)
+    foreach ($row in @(Get-OptionalProperty $Table 'rows')) {
+        $values = @($row)
+        $item = [ordered]@{}
+        for ($i = 0; $i -lt $columns.Count; $i++) {
+            $value = $values[$i]
+            # The API returns dynamic values (arrays, bags) as JSON text.
+            if (@(Get-OptionalProperty $columns[$i] 'type') -contains 'dynamic' -and $value -is [string] -and $value -match '^\s*[\[{]') {
+                $value = $value | ConvertFrom-Json -Depth 20 -NoEnumerate
+            }
+            $item[$columns[$i].name] = $value
+        }
+        [pscustomobject]$item
+    }
+}
+
+function Invoke-LogAnalyticsQuery {
+    <#
+    .SYNOPSIS
+        Runs a KQL query against a Log Analytics workspace and returns the rows as objects.
+    .DESCRIPTION
+        Uses the Log Analytics query API with the signed-in Azure CLI identity (Entra ID).
+    .PARAMETER WorkspaceId
+        The workspace (customer) ID, a GUID; not the ARM resource ID.
+    .EXAMPLE
+        Invoke-LogAnalyticsQuery -WorkspaceId $id -Query 'AppRequests | take 5'
+    #>
+    [CmdletBinding()]
+    [OutputType([pscustomobject[]])]
+    param(
+        [Parameter(Mandatory)][string]$WorkspaceId,
+        [Parameter(Mandatory)][string]$Query
+    )
+    $body = @{ query = $Query } | ConvertTo-Json -Compress
+    $response = Invoke-AzCli rest --method post --url "https://api.loganalytics.io/v1/workspaces/$WorkspaceId/query" `
+        --resource 'https://api.loganalytics.io' --headers 'Content-Type=application/json' --body $body
+    ConvertFrom-LogAnalyticsTable -Table $response.tables[0]
+}
+
+Export-ModuleMember -Function Invoke-AzCli, Test-AzActionAllowed, ConvertTo-RedactedText, Get-AzRegionAbbreviation,
+    ConvertFrom-LogAnalyticsTable, Invoke-LogAnalyticsQuery
