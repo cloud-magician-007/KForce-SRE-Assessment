@@ -1,0 +1,12 @@
+# Copy to backend.hcl (git-ignored) or generate it with infra/bootstrap/New-TerraformStateBackend.ps1.
+# Then: terraform -chdir=infra/terraform init -backend-config=backend.hcl
+
+subscription_id      = "<subscription-id>"
+resource_group_name  = "<resource-group>"
+storage_account_name = "<state-storage-account>"
+container_name       = "tfstate"
+key                  = "sre-assessment.tfstate"
+
+# true  = Entra ID auth (needs Storage Blob Data Contributor on the state account)
+# false = Terraform fetches the account key through ARM (needs listKeys, included in Contributor)
+use_azuread_auth = true

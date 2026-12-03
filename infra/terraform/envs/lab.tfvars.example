@@ -1,0 +1,11 @@
+# Copy to lab.tfvars (git-ignored) and fill in.
+# Then: terraform -chdir=infra/terraform plan -var-file=envs/lab.tfvars
+
+subscription_id     = "<subscription-id>"
+resource_group_name = "<resource-group>"
+owner               = "<your-name>"
+
+# Optional
+# location = "eastus2"
+# instance = "01"
+# tags     = { cost-center = "<value>" }   # add any tags required by Azure Policy

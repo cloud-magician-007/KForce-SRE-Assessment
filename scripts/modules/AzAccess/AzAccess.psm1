@@ -1,0 +1,158 @@
+#Requires -Version 7.4
+Set-StrictMode -Version Latest
+
+<#
+    Helpers shared by the repo scripts:
+      Invoke-AzCli            - run an Azure CLI command and return parsed JSON, throwing on failure
+      Test-AzActionAllowed    - evaluate an action against Azure RBAC effective permissions
+      ConvertTo-RedactedText  - replace environment identifiers with placeholders before output
+      Get-AzRegionAbbreviation - short region name used in resource names (eastus -> eus)
+#>
+
+# Must match local.region_abbreviations in infra/terraform/main.tf (a unit test enforces this).
+$script:RegionAbbreviations = [ordered]@{
+    eastus         = 'eus'
+    eastus2        = 'eus2'
+    centralus      = 'cus'
+    northcentralus = 'ncus'
+    southcentralus = 'scus'
+    westcentralus  = 'wcus'
+    westus         = 'wus'
+    westus2        = 'wus2'
+    westus3        = 'wus3'
+    canadacentral  = 'cac'
+    uksouth        = 'uks'
+    westeurope     = 'weu'
+    northeurope    = 'neu'
+}
+
+function Get-OptionalProperty {
+    # Returns the named property of an object, or an empty array when it does not exist
+    # (StrictMode throws on missing properties).
+    [CmdletBinding()]
+    [OutputType([object[]])]
+    param(
+        [Parameter(Mandatory)][AllowNull()][object]$InputObject,
+        [Parameter(Mandatory)][string]$Name
+    )
+    if ($null -eq $InputObject) { return @() }
+    $property = $InputObject.PSObject.Properties[$Name]
+    if ($null -eq $property -or $null -eq $property.Value) { return @() }
+    return @($property.Value)
+}
+
+function Invoke-AzCli {
+    <#
+    .SYNOPSIS
+        Runs an Azure CLI command and returns its JSON output as objects.
+    .DESCRIPTION
+        Adds "--only-show-errors --output json", captures stderr, and throws a terminating error
+        that includes the CLI's message when the command exits non-zero.
+    .EXAMPLE
+        Invoke-AzCli group show --name my-rg
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory, ValueFromRemainingArguments)]
+        [string[]]$Arguments
+    )
+    # Capture stderr in memory (no temp file, so -WhatIf in the caller cannot suppress it).
+    $output = & az @Arguments --only-show-errors --output json 2>&1
+    $exitCode = $LASTEXITCODE
+    $stderr = @($output | Where-Object { $_ -is [System.Management.Automation.ErrorRecord] } | ForEach-Object { $_.ToString() })
+    $stdout = @($output | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] })
+
+    if ($exitCode -ne 0) {
+        $message = ($stderr -join ' ').Trim()
+        if (-not $message) { $message = "exit code $exitCode" }
+        $command = ($Arguments | Where-Object { $_ -notlike '-*' } | Select-Object -First 3) -join ' '
+        throw [System.InvalidOperationException]::new("az $command failed: $message")
+    }
+    $text = ($stdout -join [Environment]::NewLine)
+    if ([string]::IsNullOrWhiteSpace($text)) { return $null }
+    # JSON arrays are enumerated onto the pipeline; wrap the call in @() when an array is needed.
+    return ($text | ConvertFrom-Json -Depth 50)
+}
+
+function Test-AzActionAllowed {
+    <#
+    .SYNOPSIS
+        Returns $true when an Azure RBAC action is granted by a set of effective permissions.
+    .DESCRIPTION
+        Evaluates the output of the ARM "permissions" API
+        (GET {scope}/providers/Microsoft.Authorization/permissions). An action is allowed when at
+        least one permission entry matches it in actions (or dataActions) and the same entry does
+        not exclude it in notActions (or notDataActions). Wildcards follow Azure semantics: '*'
+        matches any sequence of characters, comparison is case-insensitive.
+        Deny assignments are not part of that API and are not evaluated.
+    .EXAMPLE
+        Test-AzActionAllowed -Permission $perms -Action 'Microsoft.Authorization/roleAssignments/write'
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param(
+        [Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Permission,
+        [Parameter(Mandatory)][string]$Action,
+        [switch]$DataAction
+    )
+    $allowProperty = if ($DataAction) { 'dataActions' } else { 'actions' }
+    $denyProperty = if ($DataAction) { 'notDataActions' } else { 'notActions' }
+
+    foreach ($entry in $Permission) {
+        $granted = @(Get-OptionalProperty -InputObject $entry -Name $allowProperty |
+                Where-Object { $Action -like $_ })
+        if ($granted.Count -eq 0) { continue }
+
+        $excluded = @(Get-OptionalProperty -InputObject $entry -Name $denyProperty |
+                Where-Object { $Action -like $_ })
+        if ($excluded.Count -eq 0) { return $true }
+    }
+    return $false
+}
+
+function ConvertTo-RedactedText {
+    <#
+    .SYNOPSIS
+        Replaces known identifiers in text with placeholders such as <subscription-id>.
+    .EXAMPLE
+        $json | ConvertTo-RedactedText -Replacement @{ $subId = '<subscription-id>' }
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param(
+        [Parameter(Mandatory, ValueFromPipeline)][AllowEmptyString()][string]$Text,
+        [Parameter(Mandatory)][hashtable]$Replacement
+    )
+    process {
+        $result = $Text
+        # Longest values first so a value that contains another is replaced whole.
+        foreach ($key in ($Replacement.Keys | Where-Object { $_ } | Sort-Object { $_.Length } -Descending)) {
+            $result = [regex]::Replace($result, [regex]::Escape([string]$key), [string]$Replacement[$key],
+                [System.Text.RegularExpressions.RegexOptions]::IgnoreCase)
+        }
+        $result
+    }
+}
+
+function Get-AzRegionAbbreviation {
+    <#
+    .SYNOPSIS
+        Returns the short name used for an Azure region in resource names, e.g. eastus -> eus.
+    .DESCRIPTION
+        Without -Region, returns the whole table (region -> short name).
+    .EXAMPLE
+        Get-AzRegionAbbreviation -Region eastus
+    #>
+    [CmdletBinding()]
+    [OutputType([string], [System.Collections.Specialized.OrderedDictionary])]
+    param([string]$Region)
+
+    if (-not $PSBoundParameters.ContainsKey('Region')) { return $script:RegionAbbreviations }
+    $key = ($Region -replace '\s', '').ToLowerInvariant()
+    if (-not $script:RegionAbbreviations.Contains($key)) {
+        throw [System.ArgumentException]::new("No short name is defined for region '$Region'. Add it to AzAccess.psm1 and infra/terraform/main.tf.")
+    }
+    return $script:RegionAbbreviations[$key]
+}
+
+Export-ModuleMember -Function Invoke-AzCli, Test-AzActionAllowed, ConvertTo-RedactedText, Get-AzRegionAbbreviation

@@ -1,0 +1,56 @@
+# ---- Terraform -----------------------------------------------------------------------------
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.tfplan.json
+tfplan*
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+.terraformrc
+terraform.rc
+# Real variable / backend files hold environment identifiers. Only *.example files are committed.
+*.tfvars
+*.tfvars.json
+!*.tfvars.example
+backend.hcl
+!backend.hcl.example
+
+# ---- Azure Functions (local run) -----------------------------------------------------------
+local.settings.json
+__azurite_db*__.json
+__blobstorage__/
+__queuestorage__/
+bin/
+obj/
+.python_packages/
+
+# ---- Azure CLI / credentials ---------------------------------------------------------------
+.azure/
+.azure-*/
+*.publishsettings
+*.pfx
+*.pem
+*.key
+.env
+.env.*
+
+# ---- Local working output (access-check reports, test results, packages) -----------------
+.local/
+out/
+TestResults/
+testResults.xml
+coverage.xml
+*.zip
+
+# ---- OS / editors --------------------------------------------------------------------------
+.DS_Store
+Thumbs.db
+*.swp
+.idea/
+.vscode/*
+!.vscode/extensions.json
