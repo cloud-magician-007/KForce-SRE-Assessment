@@ -1,0 +1,28 @@
+// Failed blob and file requests: who was refused, why and from where.
+// StatusText gives the reason, for example AuthorizationPermissionMismatch, BlobNotFound or
+// ResourceNotFound. Some 409/412 results from the Functions host (lease contention) are normal.
+let lookback = 24h;
+union isfuzzy=true StorageBlobLogs, StorageFileLogs
+| where TimeGenerated > ago(lookback)
+| where toint(StatusCode) >= 400
+| extend Service = iff(Type == "StorageBlobLogs", "Blob", "File")
+// File requests over REST log only the account in ObjectKey; the path is taken from Uri.
+| extend Path = iff(countof(ObjectKey, "/") > 1, ObjectKey, strcat(ObjectKey, url_decode(tostring(parse_url(Uri).Path))))
+| extend CallerType = case(
+    isnotempty(RequesterUpn), "User",
+    isnotempty(RequesterAppId), "Application or managed identity",
+    AuthenticationType == "Anonymous", "Anonymous",
+    AuthenticationType == "TrustedAccess", "Azure service (trusted access)",
+    strcat("Other (", AuthenticationType, ")"))
+| extend Caller = case(
+    isnotempty(RequesterUpn), RequesterUpn,
+    isnotempty(RequesterAppId), RequesterAppId,
+    isnotempty(RequesterObjectId), RequesterObjectId,
+    "-")
+| extend CallerIp = iff(CallerIpAddress matches regex @"^\d+\.\d+\.\d+\.\d+:\d+$", tostring(split(CallerIpAddress, ":")[0]), CallerIpAddress)
+| summarize
+    Failures = count(),
+    LastSeen = max(TimeGenerated),
+    Paths = make_set(Path, 10)
+    by Service, CallerType, Caller, CallerIp, OperationName, StatusCode, StatusText
+| order by LastSeen desc

@@ -67,3 +67,18 @@ output "application_insights_name" {
   description = "Application Insights resource connected to the Function App."
   value       = azurerm_application_insights.this.name
 }
+
+output "audit_container_name" {
+  description = "Blob container used for the storage access audit (M3)."
+  value       = azurerm_storage_container.audit_demo.name
+}
+
+output "audit_share_name" {
+  description = "File share used for the storage access audit (M3)."
+  value       = azurerm_storage_share.audit_demo.name
+}
+
+output "query_pack_name" {
+  description = "Query pack holding the saved storage access queries."
+  value       = azurerm_log_analytics_query_pack.this.name
+}
