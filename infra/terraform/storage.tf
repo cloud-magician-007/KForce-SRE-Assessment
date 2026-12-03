@@ -70,12 +70,15 @@ resource "azurerm_role_assignment" "deployer_blob" {
 }
 
 # New role assignments take a short while to apply. Waiting here avoids a 403 on the package
-# upload and on the app's first start.
+# upload, on the app's first start and on its first telemetry upload.
 resource "time_sleep" "rbac_propagation" {
   create_duration = "60s"
 
   triggers = {
-    assignments = join(",", concat([for ra in azurerm_role_assignment.func_storage : ra.id], [azurerm_role_assignment.deployer_blob.id]))
+    assignments = join(",", concat(
+      [for ra in azurerm_role_assignment.func_storage : ra.id],
+      [azurerm_role_assignment.deployer_blob.id, azurerm_role_assignment.func_appi.id],
+    ))
   }
 }
 
@@ -100,4 +103,10 @@ resource "azurerm_storage_blob" "functions" {
   content_type         = "application/zip"
 
   depends_on = [time_sleep.rbac_propagation]
+
+  # Zero-downtime code deploys: upload the new package and repoint the app before deleting the
+  # package it is currently running from. Blob names differ by hash, so both can exist at once.
+  lifecycle {
+    create_before_destroy = true
+  }
 }

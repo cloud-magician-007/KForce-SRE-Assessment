@@ -49,6 +49,9 @@ resource "azurerm_windows_function_app" "this" {
     elastic_instance_minimum          = 1
     health_check_path                 = "/api/health"
     health_check_eviction_time_in_min = 10
+
+    # Sets APPLICATIONINSIGHTS_CONNECTION_STRING.
+    application_insights_connection_string = azurerm_application_insights.this.connection_string
   }
 
   app_settings = {
@@ -59,6 +62,9 @@ resource "azurerm_windows_function_app" "this" {
     WEBSITE_RUN_FROM_PACKAGE                     = azurerm_storage_blob.functions.url
     WEBSITE_RUN_FROM_PACKAGE_BLOB_MI_RESOURCE_ID = azurerm_user_assigned_identity.func.id
 
+    # Telemetry is sent with the managed identity's Entra ID token (App Insights local auth is off).
+    APPLICATIONINSIGHTS_AUTHENTICATION_STRING = "ClientId=${azurerm_user_assigned_identity.func.client_id};Authorization=AAD"
+
     # Key Vault reference. Versionless, so a rotated secret is picked up without redeploying.
     API_KEY = "@Microsoft.KeyVault(VaultName=${azurerm_key_vault.this.name};SecretName=${azurerm_key_vault_secret.api_key.name})"
   }
@@ -68,5 +74,7 @@ resource "azurerm_windows_function_app" "this" {
   depends_on = [
     azurerm_key_vault_access_policy.func,
     time_sleep.rbac_propagation,
+    # Audit logging is on before the app (re)starts, so its Key Vault reference read is recorded.
+    azurerm_monitor_diagnostic_setting.key_vault,
   ]
 }
