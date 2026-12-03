@@ -52,3 +52,18 @@ output "function_package" {
   description = "Blob the Function App runs from."
   value       = azurerm_storage_blob.functions.name
 }
+
+output "log_analytics_workspace_name" {
+  description = "Log Analytics workspace holding telemetry and platform logs."
+  value       = azurerm_log_analytics_workspace.this.name
+}
+
+output "log_analytics_workspace_id" {
+  description = "Workspace (customer) ID used by the Log Analytics query API."
+  value       = azurerm_log_analytics_workspace.this.workspace_id
+}
+
+output "application_insights_name" {
+  description = "Application Insights resource connected to the Function App."
+  value       = azurerm_application_insights.this.name
+}
