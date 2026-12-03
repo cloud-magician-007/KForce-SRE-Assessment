@@ -6,6 +6,10 @@ provider "azurerm" {
   # so the intent is clear to readers.
   resource_provider_registrations = "none"
 
+  # Storage accounts have shared-key access disabled, so data-plane calls (uploading the function
+  # package) authenticate with Entra ID instead of account keys.
+  storage_use_azuread = true
+
   features {
     key_vault {
       # Purging a vault needs a subscription-scope permission the deployment identity does not

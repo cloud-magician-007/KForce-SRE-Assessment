@@ -22,3 +22,33 @@ output "name_compact" {
   description = "Name stem without hyphens, for resources that do not allow them (storage accounts)."
   value       = local.name_compact
 }
+
+output "function_app_name" {
+  description = "Function App name."
+  value       = azurerm_windows_function_app.this.name
+}
+
+output "health_url" {
+  description = "Health endpoint: 200 when the API-KEY Key Vault reference resolved."
+  value       = "https://${azurerm_windows_function_app.this.default_hostname}/api/health"
+}
+
+output "protected_url" {
+  description = "Endpoint that requires the x-api-key header."
+  value       = "https://${azurerm_windows_function_app.this.default_hostname}/api/protected"
+}
+
+output "key_vault_name" {
+  description = "Key Vault holding the API-KEY secret."
+  value       = azurerm_key_vault.this.name
+}
+
+output "storage_account_name" {
+  description = "Storage account used by the Function App."
+  value       = azurerm_storage_account.func.name
+}
+
+output "function_package" {
+  description = "Blob the Function App runs from."
+  value       = azurerm_storage_blob.functions.name
+}

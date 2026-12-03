@@ -18,6 +18,11 @@ $ErrorActionPreference = 'Stop'
 $Path = (Resolve-Path $Path).Path
 $failures = [System.Collections.Generic.List[string]]::new()
 
+# Use a separate Terraform data directory so these offline checks never touch the real backend
+# configuration in .terraform/ (which would need an Azure login). It lives inside .terraform/, so
+# git ignores it.
+$env:TF_DATA_DIR = Join-Path $Path '.terraform/checks'
+
 function Invoke-Step([string]$Name, [scriptblock]$Command) {
     Write-Host "== $Name" -ForegroundColor Cyan
     & $Command

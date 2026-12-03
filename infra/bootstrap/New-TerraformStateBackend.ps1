@@ -34,6 +34,10 @@
 .PARAMETER Instance
     Two-digit instance number, same as var.instance in Terraform. Default '01'.
 
+.PARAMETER Tag
+    Extra tags for a newly created account, for example tags required by Azure Policy:
+    -Tag @{ 'cost-center' = '<value>' }. Existing accounts keep their tags.
+
 .PARAMETER AuthMode
     Auto (default) uses Entra when the signed-in identity can create role assignments on the
     resource group, otherwise AccessKey.
@@ -50,6 +54,7 @@ param(
     [ValidatePattern('^[a-z0-9]{3,24}$')][string]$StorageAccountName,
     [ValidatePattern('^[a-z0-9]{2,6}$')][string]$Workload = 'sre',
     [ValidatePattern('^[a-z0-9]{2,5}$')][string]$Environment = 'lab',
+    [hashtable]$Tag = @{},
     [ValidatePattern('^[0-9]{2}$')][string]$Instance = '01',
     [ValidatePattern('^[a-z0-9-]{3,63}$')][string]$ContainerName = 'tfstate',
     [string]$StateKey = 'sre-assessment.tfstate',
@@ -96,6 +101,8 @@ if ($null -eq $existing) {
     if (-not $nameCheck.nameAvailable) {
         throw "Storage account name '$StorageAccountName' is not available ($($nameCheck.reason)). Pass -StorageAccountName with another name."
     }
+    $tagArguments = (@{ purpose = 'terraform-state'; 'managed-by' = 'bootstrap' } + $Tag).GetEnumerator() |
+        ForEach-Object { "$($_.Key)=$($_.Value)" }
     if ($PSCmdlet.ShouldProcess($StorageAccountName, 'Create storage account for Terraform state')) {
         Write-Step 'Creating storage account'
         Invoke-AzCli storage account create `
@@ -103,7 +110,7 @@ if ($null -eq $existing) {
             --kind StorageV2 --sku Standard_LRS --access-tier Hot `
             --https-only true --min-tls-version TLS1_2 --allow-blob-public-access false `
             --allow-shared-key-access $sharedKey `
-            --tags purpose=terraform-state managed-by=bootstrap-script | Out-Null
+            --tags @tagArguments | Out-Null
     }
 }
 elseif ($PSCmdlet.ShouldProcess($StorageAccountName, 'Enforce security settings on existing storage account')) {

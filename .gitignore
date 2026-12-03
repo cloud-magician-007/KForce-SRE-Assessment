@@ -54,3 +54,6 @@ Thumbs.db
 .idea/
 .vscode/*
 !.vscode/extensions.json
+
+# Terraform build output (function package zip)
+.build/
