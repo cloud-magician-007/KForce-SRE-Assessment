@@ -1,0 +1,39 @@
+# Secret scanning for this repo: gitleaks default rules plus environment-specific patterns.
+# Rules match *shapes*, never literal values, so this file itself contains nothing sensitive.
+title = "sre-assessment gitleaks config"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "assessment-api-key-value"
+description = "Value shaped like the API-KEY secret (alternating lower/upper-case letter runs). It must only ever be supplied at deploy time."
+regex = '''(?:[a-z]{5,6}[A-Z]{5}){4}'''
+
+[[rules]]
+id = "entra-upn"
+description = "Entra ID user principal name (*.onmicrosoft.com). Use a placeholder such as <user>@<tenant>.onmicrosoft.com."
+regex = '''[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.onmicrosoft\.com'''
+keywords = ["onmicrosoft.com"]
+
+[[rules]]
+id = "azure-subscription-id-in-resource-id"
+description = "Real subscription ID inside an Azure resource ID. Use <subscription-id> in docs."
+regex = '''(?i)/subscriptions/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'''
+keywords = ["/subscriptions/"]
+
+[[rules]]
+id = "azure-subscription-id-assignment"
+description = "Subscription ID assigned to a variable or env var."
+regex = '''(?i)(?:subscription[_-]?id|ARM_SUBSCRIPTION_ID)["']?\s*[:=]\s*["']?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'''
+keywords = ["subscription"]
+
+[[rules]]
+id = "azure-storage-account-key"
+description = "Azure Storage account key or connection string."
+regex = '''(?i)AccountKey=[A-Za-z0-9+/]{80,}={0,2}'''
+keywords = ["accountkey"]
+
+[[allowlists]]
+description = "All-zero GUID used in examples"
+regexes = ['''00000000-0000-0000-0000-000000000000''']

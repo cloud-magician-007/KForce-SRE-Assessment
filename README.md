@@ -1,0 +1,142 @@
+# Azure Functions Platform: SRE Assessment
+
+Infrastructure as code for a secure, monitored and network-isolated Azure Function App, delivered
+in five milestones and deployed with Terraform into a single pre-provisioned resource group.
+
+| # | Milestone | Outcome | Status | Docs |
+|---|---|---|---|---|
+| M1 | Function App with secure configuration | Function App, Storage and Key Vault (access-policy model); `API-KEY` consumed through a Key Vault reference | Planned | - |
+| M2 | Monitoring | Application Insights on a Log Analytics workspace, wired to the Function App | Planned | - |
+| M3 | Storage access audit | KQL that shows who or what accessed blobs and file shares | Planned | - |
+| M4 | Network isolation | Function App reachable only through a private endpoint; a Web App on a separate network reaches it privately | Planned | - |
+| M5 | Scheduled PowerShell | One script, run from a laptop or by a timer function, writes a random 20-digit number to storage (Mon/Wed/Fri, every 6 h at :30) | Planned | - |
+
+## Target architecture
+
+```mermaid
+flowchart LR
+  subgraph rg["Resource group"]
+    subgraph vnetW["vnet-web"]
+      WINT["snet-web-out (VNet integration)"]
+    end
+    subgraph vnetF["vnet-func"]
+      PE["snet-pe (private endpoint)"]
+      FINT["snet-func-out (VNet integration)"]
+    end
+    DNS[("privatelink.azurewebsites.net")]
+    WEB["Web App"]
+    FUNC["Function App (public access disabled)"]
+    KV["Key Vault (access policies)"]
+    ST["Storage account"]
+    APPI["Application Insights"]
+    LAW["Log Analytics"]
+  end
+  WEB --> WINT -- "peering" --> PE --> FUNC
+  DNS -. linked .- vnetW
+  DNS -. linked .- vnetF
+  FUNC -- "managed identity" --> KV
+  FUNC --> ST
+  FUNC --> APPI --> LAW
+  ST -- "blob / file logs" --> LAW
+  KV -- "audit events" --> LAW
+```
+
+Each milestone document will contain the diagram for that stage.
+
+## Repository layout
+
+```text
+infra/
+  bootstrap/                     One-time Terraform state backend (PowerShell; Terraform cannot create its own backend)
+  terraform/                     Root module: one configuration, one state, milestone feature flags
+    envs/*.tfvars.example        Per-environment inputs (real .tfvars files are git-ignored)
+scripts/
+  Install-Toolchain.sh           Pinned, checksum-verified tool install for macOS (no sudo)
+  Test-LabAccess.ps1             Read-only check of permissions, policy, providers and SKUs in the target resource group
+  ci/                            Checks shared by pre-commit and CI
+  modules/AzAccess/              Shared PowerShell helpers
+tests/unit/                      Pester unit tests (no Azure access needed)
+docs/decisions/                  Architecture decision records
+.github/workflows/ci.yml         Secret scan, Terraform checks, Trivy, PSScriptAnalyzer, Pester
+```
+
+## Prerequisites
+
+| Tool | Version | Purpose |
+|---|---|---|
+| Terraform | 1.17.3 | Infrastructure as code |
+| TFLint | 0.66.0 (azurerm ruleset 0.33.0) | Terraform linting |
+| Azure CLI | 2.94.0 | Sign-in, bootstrap and validation scripts |
+| PowerShell | 7.6 LTS | Scripts and Function App runtime language |
+| Azure Functions Core Tools | 4.17.0 | Running functions locally |
+| gitleaks | 8.30.1 | Secret scanning |
+| pre-commit | 4.7.0 | Local hooks |
+| Pester / PSScriptAnalyzer | 6.2.0 / 1.25.0 | PowerShell tests and linting |
+
+On macOS, `scripts/Install-Toolchain.sh` installs all of them into `~/.local` without `sudo` and
+verifies every download against the publisher's SHA-256 checksums.
+
+Azure access: an existing resource group and an identity with at least **Contributor** on it.
+`scripts/Test-LabAccess.ps1` reports exactly what the identity can do and what that implies for the design.
+
+## Quick start
+
+```bash
+# 1. Sign in (a dedicated config directory keeps this login separate from any other Azure account)
+export AZURE_CONFIG_DIR="$HOME/.azure-assessment"
+az login --tenant <tenant-domain>
+
+# 2. Check what the identity can do in the resource group (read-only)
+pwsh ./scripts/Test-LabAccess.ps1 -ResourceGroupName <resource-group>
+
+# 3. Create the Terraform state backend (idempotent; add -WhatIf to preview)
+pwsh ./infra/bootstrap/New-TerraformStateBackend.ps1 -ResourceGroupName <resource-group>
+
+# 4. Configure inputs
+cp infra/terraform/envs/lab.tfvars.example infra/terraform/envs/lab.tfvars   # then edit
+
+# 5. Deploy
+terraform -chdir=infra/terraform init -backend-config=backend.hcl
+terraform -chdir=infra/terraform plan  -var-file=envs/lab.tfvars -out=tfplan
+terraform -chdir=infra/terraform apply tfplan
+```
+
+## Naming
+
+Resources follow the Cloud Adoption Framework pattern `<type>-<workload>-<environment>-<region>-<instance>`.
+With the defaults (`sre`, `lab`, East US, `01`):
+
+| Resource | Name |
+|---|---|
+| Terraform state storage (bootstrap) | `sttfstatesrelabeus01` |
+| Storage account | `stsrelabeus01` |
+| Key Vault | `kv-sre-lab-eus-01` |
+| Function App | `func-sre-lab-eus-01` |
+| Web App | `app-sre-lab-eus-01` |
+
+Storage accounts, Key Vaults and App Service apps need globally unique names. If one is taken, or
+held by a soft-deleted Key Vault, set `instance = "02"`.
+
+## Security practices
+
+- **No secrets in git.** Secret values are supplied at deploy time. gitleaks runs on every commit
+  and in CI with extra rules for Azure storage keys, subscription IDs and Entra user names.
+- **No environment identifiers in git.** Subscription, tenant, resource group and backend settings
+  live in git-ignored `*.tfvars` and `backend.hcl` files; only `*.example` templates are committed.
+- **Remote, versioned state** in a storage account with HTTPS only, TLS 1.2, no anonymous access,
+  blob versioning and soft delete.
+- **Least privilege.** The configuration works with Contributor on a single resource group and
+  registers no resource providers. Workloads authenticate with managed identities.
+
+## Development workflow
+
+- Long-lived branches `dev` → `test` → `stage` → `main`, promoted through pull requests with merge commits.
+- Work happens on `feature/<milestone>-<topic>` branches cut from `dev`.
+- `pre-commit install` once per clone; `pre-commit run --all-files` runs every local check.
+- CI runs on every pull request and never signs in to Azure.
+
+## Decision records
+
+- [ADR-001: Terraform for infrastructure as code](docs/decisions/ADR-001-iac-tool.md)
+- [ADR-002: Terraform state backend](docs/decisions/ADR-002-terraform-state.md)
+- [ADR-003: Branching and promotion](docs/decisions/ADR-003-branching.md)
