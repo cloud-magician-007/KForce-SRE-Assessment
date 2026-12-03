@@ -5,7 +5,7 @@ in five milestones and deployed with Terraform into a single pre-provisioned res
 
 | # | Milestone | Outcome | Status | Docs |
 |---|---|---|---|---|
-| M1 | Function App with secure configuration | Function App, Storage and Key Vault (access-policy model); `API-KEY` consumed through a Key Vault reference | Planned | - |
+| M1 | Function App with secure configuration | Function App, Storage and Key Vault (access-policy model); `API-KEY` consumed through a Key Vault reference | Done | [M1](docs/milestones/M1-function-app-keyvault.md) |
 | M2 | Monitoring | Application Insights on a Log Analytics workspace, wired to the Function App | Planned | - |
 | M3 | Storage access audit | KQL that shows who or what accessed blobs and file shares | Planned | - |
 | M4 | Network isolation | Function App reachable only through a private endpoint; a Web App on a separate network reaches it privately | Planned | - |
@@ -48,15 +48,18 @@ Each milestone document will contain the diagram for that stage.
 ```text
 infra/
   bootstrap/                     One-time Terraform state backend (PowerShell; Terraform cannot create its own backend)
-  terraform/                     Root module: one configuration, one state, milestone feature flags
+  terraform/                     Root module: one configuration, one state
     envs/*.tfvars.example        Per-environment inputs (real .tfvars files are git-ignored)
+src/functions/                   PowerShell Function App code (deployed by Terraform as a run-from-package zip)
 scripts/
   Install-Toolchain.sh           Pinned, checksum-verified tool install for macOS (no sudo)
   Test-LabAccess.ps1             Read-only check of permissions, policy, providers and SKUs in the target resource group
+  Test-Milestone1.ps1            Automated validation of the M1 deployment
   ci/                            Checks shared by pre-commit and CI
   modules/AzAccess/              Shared PowerShell helpers
 tests/unit/                      Pester unit tests (no Azure access needed)
 docs/decisions/                  Architecture decision records
+docs/milestones/                 Per-milestone design, runbook and validation
 .github/workflows/ci.yml         Secret scan, Terraform checks, Trivy, PSScriptAnalyzer, Pester
 ```
 

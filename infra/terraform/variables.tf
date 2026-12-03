@@ -62,3 +62,41 @@ variable "tags" {
   type        = map(string)
   default     = {}
 }
+
+# ---- M1: Function App and Key Vault ---------------------------------------------------------------
+
+variable "api_key" {
+  description = "Value stored in the Key Vault secret API-KEY. Supply it at deploy time (export TF_VAR_api_key); it is never written to state or plan files."
+  type        = string
+  sensitive   = true
+  ephemeral   = true
+  nullable    = false
+
+  validation {
+    condition     = length(trimspace(var.api_key)) > 0
+    error_message = "api_key must not be empty."
+  }
+}
+
+variable "api_key_version" {
+  description = "Increment to write a new API-KEY value. Terraform cannot see write-only values, so this number is how it knows the secret changed."
+  type        = number
+  default     = 1
+}
+
+variable "key_vault_purge_protection" {
+  description = "Enable Key Vault purge protection. Once enabled it cannot be turned off, and the vault name stays reserved for the retention period after deletion. Keep false while iterating; set true for the final deployment."
+  type        = bool
+  default     = false
+}
+
+variable "function_app_max_instances" {
+  description = "Upper limit on Elastic Premium instances the Function App can scale out to."
+  type        = number
+  default     = 3
+
+  validation {
+    condition     = var.function_app_max_instances >= 1 && var.function_app_max_instances <= 20
+    error_message = "function_app_max_instances must be between 1 and 20."
+  }
+}

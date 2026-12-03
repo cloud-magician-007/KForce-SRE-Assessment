@@ -1,5 +1,8 @@
 # Copy to lab.tfvars (git-ignored) and fill in.
 # Then: terraform -chdir=infra/terraform plan -var-file=envs/lab.tfvars
+#
+# The API-KEY secret value is NOT set here. Supply it at deploy time through the environment
+# (export TF_VAR_api_key); it is write-only and never stored in state or plan files.
 
 subscription_id     = "<subscription-id>"
 resource_group_name = "<resource-group>"
@@ -9,3 +12,4 @@ owner               = "<your-name>"
 # location = "eastus2"
 # instance = "01"
 # tags     = { cost-center = "<value>" }   # add any tags required by Azure Policy
+# key_vault_purge_protection = true         # final deployment only: cannot be turned off again

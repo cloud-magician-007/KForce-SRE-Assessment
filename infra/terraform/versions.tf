@@ -7,6 +7,16 @@ terraform {
       source  = "hashicorp/azurerm"
       version = "~> 5.15"
     }
+    # Zips src/functions into the package the Function App runs from.
+    archive = {
+      source  = "hashicorp/archive"
+      version = "~> 2.7"
+    }
+    # Waits for new role assignments to propagate before Terraform uses them.
+    time = {
+      source  = "hashicorp/time"
+      version = "~> 0.13"
+    }
   }
 
   # Partial configuration. Values come from backend.hcl, which is created by
