@@ -187,3 +187,36 @@ Describe 'ConvertFrom-KuduCurlOutput' {
         $result.Body | Should -Be 'curl: (6) Could not resolve host'
     }
 }
+
+Describe 'Get-WeeklyScheduleOccurrence' {
+    BeforeAll {
+        $script:Schedule = @{ Day = 'Monday', 'Wednesday', 'Friday'; Hour = 3, 9, 15, 21; Minute = 30; TimeZoneId = 'Eastern Standard Time' }
+    }
+
+    It 'returns Mon/Wed/Fri at 03:30, 09:30, 15:30 and 21:30 local time' {
+        $after = [datetimeoffset]::Parse('2026-12-04T10:00:00-05:00')   # a Friday morning
+        $times = @(Get-WeeklyScheduleOccurrence @script:Schedule -After $after -Count 5 | ForEach-Object { $_.ToString('ddd HH:mm zzz', [cultureinfo]::InvariantCulture) })
+        $times | Should -Be @('Fri 15:30 -05:00', 'Fri 21:30 -05:00', 'Mon 03:30 -05:00', 'Mon 09:30 -05:00', 'Mon 15:30 -05:00')
+    }
+
+    It 'follows daylight saving time' {
+        $after = [datetimeoffset]::Parse('2027-03-12T22:00:00-05:00')   # Friday before the March 2027 change
+        $first = Get-WeeklyScheduleOccurrence @script:Schedule -After $after -Count 1
+        $first.Offset | Should -Be ([timespan]::FromHours(-4))
+        $first.UtcDateTime.ToString('yyyy-MM-dd HH:mm') | Should -Be '2027-03-15 07:30'
+    }
+}
+
+Describe 'ConvertFrom-TimerScheduleLog' {
+    It 'reads the UTC times from the host log message' {
+        $message = "The next 5 occurrences of the 'Functions.random-number' schedule (Cron: '0 30 3,9,15,21 * * Mon,Wed,Fri') will be:`r`n" +
+        "12/04/2026 15:30:00-05:00 (12/04/2026 20:30:00Z)`r`n12/04/2026 21:30:00-05:00 (12/05/2026 02:30:00Z)"
+        $times = @(ConvertFrom-TimerScheduleLog -Message $message)
+        $times.Count | Should -Be 2
+        $times[1].ToString('o') | Should -Be '2026-12-05T02:30:00.0000000Z'
+    }
+
+    It 'returns nothing for an unrelated message' {
+        @(ConvertFrom-TimerScheduleLog -Message 'Host started').Count | Should -Be 0
+    }
+}

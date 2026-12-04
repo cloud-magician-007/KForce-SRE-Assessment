@@ -9,7 +9,7 @@ in five milestones and deployed with Terraform into a single pre-provisioned res
 | M2 | Monitoring | Application Insights on a Log Analytics workspace, wired to the Function App | Done | [M2](docs/milestones/M2-monitoring.md) |
 | M3 | Storage access audit | KQL that shows who or what accessed blobs and file shares | Done | [M3](docs/milestones/M3-storage-access-audit.md) |
 | M4 | Network isolation | Function App reachable only through a private endpoint; a Web App on a separate network reaches it privately | Done | [M4](docs/milestones/M4-network-isolation.md) |
-| M5 | Scheduled PowerShell | One script, run from a laptop or by a timer function, writes a random 20-digit number to storage (Mon/Wed/Fri, every 6 h at :30) | Planned | - |
+| M5 | Scheduled PowerShell | One script, run from a laptop or by a timer function, writes a random 20-digit number to storage (Mon/Wed/Fri, every 6 h at :30) | Done | [M5](docs/milestones/M5-scheduled-random-number.md) |
 
 ## Target architecture
 
@@ -59,6 +59,8 @@ scripts/
   Invoke-StorageAccessDemo.ps1   Generates blob and file share access (including failures) for the M3 queries
   Test-Milestone3.ps1            Automated validation of the M3 deployment and queries
   Test-Milestone4.ps1            Automated validation of the M4 deployment (private access proven from the Web App's Kudu)
+  New-RandomNumberFile.ps1       Writes a file with a random 20-digit number to storage from this machine (M5)
+  Test-Milestone5.ps1            Automated validation of the M5 deployment (laptop run, schedule, on-demand timer run)
   ci/                            Checks shared by pre-commit and CI
   modules/AzAccess/              Shared PowerShell helpers
 tests/unit/                      Pester unit tests (no Azure access needed)

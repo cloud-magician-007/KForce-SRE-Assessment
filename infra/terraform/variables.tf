@@ -136,3 +136,22 @@ variable "web_app_sku" {
   type        = string
   default     = "B1"
 }
+
+# ---- M5: scheduled random number --------------------------------------------------------------------
+
+variable "random_number_schedule" {
+  description = "NCRONTAB schedule (second minute hour day month weekday) for the random-number timer function. Default: Monday, Wednesday and Friday at 03:30, 09:30, 15:30 and 21:30."
+  type        = string
+  default     = "0 30 3,9,15,21 * * Mon,Wed,Fri"
+
+  validation {
+    condition     = length(split(" ", trimspace(var.random_number_schedule))) == 6
+    error_message = "random_number_schedule must be a six-field NCRONTAB expression (with seconds)."
+  }
+}
+
+variable "timer_time_zone" {
+  description = "Windows time zone ID for timer schedules (WEBSITE_TIME_ZONE). Follows daylight saving time."
+  type        = string
+  default     = "Eastern Standard Time"
+}

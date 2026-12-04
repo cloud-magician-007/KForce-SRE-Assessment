@@ -292,6 +292,106 @@ function Invoke-KuduHttpRequest {
     ConvertFrom-KuduCurlOutput -Output $result.Output
 }
 
+function Get-WeeklyScheduleOccurrence {
+    <#
+    .SYNOPSIS
+        Returns the next occurrences of a weekly schedule (days, hours, minute) in a time zone.
+    .DESCRIPTION
+        Computed independently of the Functions host, to check the host's own schedule log.
+        Local times that do not exist (daylight saving gap) are skipped.
+    .EXAMPLE
+        Get-WeeklyScheduleOccurrence -Day Monday, Wednesday, Friday -Hour 3, 9, 15, 21 -Minute 30 -TimeZoneId 'Eastern Standard Time' -After ([datetimeoffset]::UtcNow)
+    #>
+    [CmdletBinding()]
+    [OutputType([datetimeoffset[]])]
+    param(
+        [Parameter(Mandatory)][System.DayOfWeek[]]$Day,
+        [Parameter(Mandatory)][ValidateRange(0, 23)][int[]]$Hour,
+        [ValidateRange(0, 59)][int]$Minute = 0,
+        [Parameter(Mandatory)][string]$TimeZoneId,
+        [Parameter(Mandatory)][datetimeoffset]$After,
+        [ValidateRange(1, 100)][int]$Count = 5
+    )
+    $zone = [System.TimeZoneInfo]::FindSystemTimeZoneById($TimeZoneId)
+    $date = [System.TimeZoneInfo]::ConvertTime($After, $zone).Date
+    $found = [System.Collections.Generic.List[datetimeoffset]]::new()
+    for ($guard = 0; $found.Count -lt $Count -and $guard -lt 400; $guard++) {
+        if ($Day -contains $date.DayOfWeek) {
+            foreach ($h in ($Hour | Sort-Object -Unique)) {
+                $wall = $date.AddHours($h).AddMinutes($Minute)
+                if ($zone.IsInvalidTime($wall)) { continue }
+                $occurrence = [datetimeoffset]::new($wall, $zone.GetUtcOffset($wall))
+                if ($occurrence -gt $After -and $found.Count -lt $Count) { $found.Add($occurrence) }
+            }
+        }
+        $date = $date.AddDays(1)
+    }
+    return $found.ToArray()
+}
+
+function ConvertFrom-TimerScheduleLog {
+    <#
+    .SYNOPSIS
+        Extracts the UTC times from the Functions host's "The next 5 occurrences of the ... schedule"
+        log message.
+    .EXAMPLE
+        ConvertFrom-TimerScheduleLog -Message $trace.Message
+    #>
+    [CmdletBinding()]
+    [OutputType([datetime[]])]
+    param([AllowEmptyString()][string]$Message)
+
+    $culture = [cultureinfo]::InvariantCulture
+    $styles = [System.Globalization.DateTimeStyles]::AdjustToUniversal -bor [System.Globalization.DateTimeStyles]::AssumeUniversal
+    $times = foreach ($match in [regex]::Matches($Message, '\((\d{1,2}/\d{1,2}/\d{4} \d{1,2}:\d{2}:\d{2})Z\)')) {
+        [datetime]::ParseExact($match.Groups[1].Value, 'M/d/yyyy H:mm:ss', $culture, $styles)
+    }
+    return @($times)
+}
+
+function Set-KuduFile {
+    <#
+    .SYNOPSIS
+        Writes a file on a Windows App Service app through the Kudu VFS API (Entra ID token).
+    .DESCRIPTION
+        The content travels in the HTTPS request body, so it never appears on a command line.
+    .PARAMETER Path
+        Path under D:\home, with forward slashes, for example data/m5/headers.txt.
+    .EXAMPLE
+        Set-KuduFile -AppName app-sre-lab-eus-01 -Path data/example.txt -Content 'hello'
+    #>
+    [CmdletBinding(SupportsShouldProcess)]
+    param(
+        [Parameter(Mandatory)][ValidatePattern('^[a-z0-9-]{2,60}$')][string]$AppName,
+        [Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9._/-]+$')][string]$Path,
+        [Parameter(Mandatory)][string]$Content
+    )
+    if (-not $PSCmdlet.ShouldProcess("${AppName}:/home/$Path", 'Write file')) { return }
+    $token = (Invoke-AzCli account get-access-token --resource 'https://management.azure.com/').accessToken
+    $null = Invoke-RestMethod -Method Put -Uri "https://$AppName.scm.azurewebsites.net/api/vfs/$Path" `
+        -Headers @{ Authorization = "Bearer $token"; 'If-Match' = '*' } -Body ([System.Text.Encoding]::UTF8.GetBytes($Content)) `
+        -ContentType 'application/octet-stream' -TimeoutSec 60
+}
+
+function Remove-KuduFile {
+    <#
+    .SYNOPSIS
+        Deletes a file written with Set-KuduFile. Missing files are ignored.
+    .EXAMPLE
+        Remove-KuduFile -AppName app-sre-lab-eus-01 -Path data/example.txt
+    #>
+    [CmdletBinding(SupportsShouldProcess)]
+    param(
+        [Parameter(Mandatory)][ValidatePattern('^[a-z0-9-]{2,60}$')][string]$AppName,
+        [Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9._/-]+$')][string]$Path
+    )
+    if (-not $PSCmdlet.ShouldProcess("${AppName}:/home/$Path", 'Delete file')) { return }
+    $token = (Invoke-AzCli account get-access-token --resource 'https://management.azure.com/').accessToken
+    $null = Invoke-WebRequest -Method Delete -Uri "https://$AppName.scm.azurewebsites.net/api/vfs/$Path" `
+        -Headers @{ Authorization = "Bearer $token"; 'If-Match' = '*' } -SkipHttpErrorCheck -TimeoutSec 60
+}
+
 Export-ModuleMember -Function Get-OptionalProperty, Invoke-AzCli, Test-AzActionAllowed, ConvertTo-RedactedText, Get-AzRegionAbbreviation,
     ConvertFrom-LogAnalyticsTable, Invoke-LogAnalyticsQuery,
-    Invoke-KuduCommand, Format-KuduCurlCommand, ConvertFrom-KuduCurlOutput, Invoke-KuduHttpRequest
+    Invoke-KuduCommand, Format-KuduCurlCommand, ConvertFrom-KuduCurlOutput, Invoke-KuduHttpRequest,
+    Get-WeeklyScheduleOccurrence, ConvertFrom-TimerScheduleLog, Set-KuduFile, Remove-KuduFile

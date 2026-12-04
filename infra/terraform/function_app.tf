@@ -67,6 +67,15 @@ resource "azurerm_windows_function_app" "this" {
 
     # Key Vault reference. Versionless, so a rotated secret is picked up without redeploying.
     API_KEY = "@Microsoft.KeyVault(VaultName=${azurerm_key_vault.this.name};SecretName=${azurerm_key_vault_secret.api_key.name})"
+
+    # M5: random-number timer function. The schedule is read from this setting (NCRONTAB), so it
+    # can be changed without redeploying the code. WEBSITE_TIME_ZONE makes the schedule local time
+    # (with daylight saving) instead of UTC. AZURE_CLIENT_ID selects the managed identity.
+    AZURE_CLIENT_ID               = azurerm_user_assigned_identity.func.client_id
+    RANDOM_NUMBER_SCHEDULE        = var.random_number_schedule
+    RANDOM_NUMBER_STORAGE_ACCOUNT = azurerm_storage_account.func.name
+    RANDOM_NUMBER_CONTAINER       = azurerm_storage_container.random_numbers.name
+    WEBSITE_TIME_ZONE             = var.timer_time_zone
   }
 
   tags = local.tags

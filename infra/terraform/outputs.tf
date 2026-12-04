@@ -97,3 +97,13 @@ output "function_private_ip" {
   description = "Private IP address of the Function App's private endpoint."
   value       = azurerm_private_endpoint.func.private_service_connection[0].private_ip_address
 }
+
+output "random_number_container_name" {
+  description = "Blob container for the random number files (M5)."
+  value       = azurerm_storage_container.random_numbers.name
+}
+
+output "random_number_schedule" {
+  description = "Schedule of the random-number timer function and its time zone."
+  value       = "${var.random_number_schedule} (${var.timer_time_zone})"
+}
