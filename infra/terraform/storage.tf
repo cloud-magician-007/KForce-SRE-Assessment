@@ -47,6 +47,13 @@ resource "azurerm_storage_container" "packages" {
   container_access_type = "private"
 }
 
+# M5: files with a random 20-digit number, written by the laptop script and the timer function.
+resource "azurerm_storage_container" "random_numbers" {
+  name                  = "random-numbers"
+  storage_account_id    = azurerm_storage_account.func.id
+  container_access_type = "private"
+}
+
 # ---- Data-plane roles ---------------------------------------------------------------------------
 
 # Function App identity: what the Functions host needs for AzureWebJobsStorage (blobs for leases
