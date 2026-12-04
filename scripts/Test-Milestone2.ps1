@@ -17,6 +17,9 @@
       8. Platform logs appear in FunctionAppLogs
       9. Key Vault SecretGet audit events appear in AZKVAuditLogs
 
+    From M4 the Function App is private, so the probe requests are sent from the M4 Web App
+    through its Kudu console.
+
     Probe requests carry a W3C traceparent header with a new trace ID. The Functions host uses it
     as the operation ID, so checks 6 and 7 find exactly these requests and their traces.
 
@@ -118,7 +121,13 @@ Write-Host '== Data in Log Analytics (KQL)' -ForegroundColor Cyan
 $traceId = [guid]::NewGuid().ToString('N')
 $traceparent = "00-$traceId-$([guid]::NewGuid().ToString('N').Substring(0, 16))-01"
 for ($i = 1; $i -le $ProbeRequests; $i++) {
-    $null = Invoke-WebRequest -Uri $outputs.health_url.value -Headers @{ traceparent = $traceparent } -SkipHttpErrorCheck -TimeoutSec 60
+    if ($app.publicNetworkAccess -eq 'Disabled') {
+        # M4: the Function App is private; send the probes from the Web App's network.
+        $null = Invoke-KuduHttpRequest -AppName $outputs.web_app_name.value -Uri $outputs.health_url.value -Headers @{ traceparent = $traceparent }
+    }
+    else {
+        $null = Invoke-WebRequest -Uri $outputs.health_url.value -Headers @{ traceparent = $traceparent } -SkipHttpErrorCheck -TimeoutSec 60
+    }
 }
 Write-Host "  Sent $ProbeRequests requests with trace ID $traceId; waiting for ingestion (up to $TimeoutSeconds s)"
 

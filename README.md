@@ -8,7 +8,7 @@ in five milestones and deployed with Terraform into a single pre-provisioned res
 | M1 | Function App with secure configuration | Function App, Storage and Key Vault (access-policy model); `API-KEY` consumed through a Key Vault reference | Done | [M1](docs/milestones/M1-function-app-keyvault.md) |
 | M2 | Monitoring | Application Insights on a Log Analytics workspace, wired to the Function App | Done | [M2](docs/milestones/M2-monitoring.md) |
 | M3 | Storage access audit | KQL that shows who or what accessed blobs and file shares | Done | [M3](docs/milestones/M3-storage-access-audit.md) |
-| M4 | Network isolation | Function App reachable only through a private endpoint; a Web App on a separate network reaches it privately | Planned | - |
+| M4 | Network isolation | Function App reachable only through a private endpoint; a Web App on a separate network reaches it privately | Done | [M4](docs/milestones/M4-network-isolation.md) |
 | M5 | Scheduled PowerShell | One script, run from a laptop or by a timer function, writes a random 20-digit number to storage (Mon/Wed/Fri, every 6 h at :30) | Planned | - |
 
 ## Target architecture
@@ -17,13 +17,11 @@ in five milestones and deployed with Terraform into a single pre-provisioned res
 flowchart LR
   subgraph rg["Resource group"]
     subgraph vnetW["vnet-web"]
-      WINT["snet-web-out (VNet integration)"]
+      WINT["snet-web-outbound (VNet integration)"]
     end
     subgraph vnetF["vnet-func"]
       PE["snet-pe (private endpoint)"]
-      FINT["snet-func-out (VNet integration)"]
     end
-    DNS[("privatelink.azurewebsites.net")]
     WEB["Web App"]
     FUNC["Function App (public access disabled)"]
     KV["Key Vault (access policies)"]
@@ -31,6 +29,7 @@ flowchart LR
     APPI["Application Insights"]
     LAW["Log Analytics"]
   end
+  DNS[("privatelink.azurewebsites.net (central lab zone)")]
   WEB --> WINT -- "peering" --> PE --> FUNC
   DNS -. linked .- vnetW
   DNS -. linked .- vnetF
@@ -59,6 +58,7 @@ scripts/
   Test-Milestone2.ps1            Automated validation of the M2 deployment (KQL against Log Analytics)
   Invoke-StorageAccessDemo.ps1   Generates blob and file share access (including failures) for the M3 queries
   Test-Milestone3.ps1            Automated validation of the M3 deployment and queries
+  Test-Milestone4.ps1            Automated validation of the M4 deployment (private access proven from the Web App's Kudu)
   ci/                            Checks shared by pre-commit and CI
   modules/AzAccess/              Shared PowerShell helpers
 tests/unit/                      Pester unit tests (no Azure access needed)

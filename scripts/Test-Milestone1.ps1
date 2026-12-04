@@ -17,6 +17,11 @@
     The expected API key is read from TF_VAR_api_key or, on macOS, from the login Keychain
     (service name given by -KeychainService). The value is never printed.
 
+    From M4 the Function App is private. The HTTP checks then run from the M4 Web App through
+    its Kudu console, which is inside the Web App's network. The correct-key check is skipped
+    in that mode: sending the key through Kudu would put it in a command line on the Web App.
+    Checks 2 and 3 still prove the key comes from Key Vault.
+
 .EXAMPLE
     export AZURE_CONFIG_DIR="$HOME/.azure-kforce-lab"
     pwsh ./scripts/Test-Milestone1.ps1
@@ -39,6 +44,11 @@ function Add-Result([string]$Check, [bool]$Passed, [string]$Detail) {
     Write-Host ('  {0}  {1}  ({2})' -f ($Passed ? 'PASS' : 'FAIL'), $Check, $Detail) -ForegroundColor ($Passed ? 'Green' : 'Red')
 }
 
+function Add-Skip([string]$Check, [string]$Reason) {
+    $results.Add([pscustomobject]@{ Result = 'SKIP'; Check = $Check; Detail = $Reason })
+    Write-Host ('  SKIP  {0}  ({1})' -f $Check, $Reason) -ForegroundColor Yellow
+}
+
 function Get-ExpectedApiKey([string]$Service) {
     if ($env:TF_VAR_api_key) { return $env:TF_VAR_api_key }
     if ($IsMacOS) {
@@ -49,6 +59,7 @@ function Get-ExpectedApiKey([string]$Service) {
 }
 
 function Invoke-Endpoint([string]$Uri, [hashtable]$Headers = @{}) {
+    if ($script:webAppName) { return Invoke-KuduHttpRequest -AppName $script:webAppName -Uri $Uri -Headers $Headers }
     $response = Invoke-WebRequest -Uri $Uri -Headers $Headers -SkipHttpErrorCheck -TimeoutSec 30
     [pscustomobject]@{ Status = [int]$response.StatusCode; Body = [string]$response.Content }
 }
@@ -64,7 +75,16 @@ $vaultName = $outputs.key_vault_name.value
 $storageName = $outputs.storage_account_name.value
 $expectedKey = Get-ExpectedApiKey -Service $KeychainService
 $subscriptionId = (Invoke-AzCli account show).id
+$app = Invoke-AzCli functionapp show --name $appName --resource-group $resourceGroup
 Write-Host "  Function App $appName, Key Vault $vaultName, storage $storageName"
+
+# M4 makes the Function App private: reach it from the Web App's network instead.
+$script:webAppName = $null
+if ($app.publicNetworkAccess -eq 'Disabled') {
+    if (-not $outputs.PSObject.Properties['web_app_name']) { throw 'The Function App is private but there is no web_app_name output to reach it from.' }
+    $script:webAppName = $outputs.web_app_name.value
+    Write-Host "  Function App is private: HTTP checks run from Web App $($script:webAppName) (Kudu)" -ForegroundColor Yellow
+}
 
 Write-Host '== Checks' -ForegroundColor Cyan
 
@@ -75,7 +95,7 @@ do {
     if ($health.Status -eq 200) { break }
     Start-Sleep -Seconds 10
 } while ([datetime]::UtcNow -lt $deadline)
-Add-Result 'GET /api/health returns 200' ($health.Status -eq 200) "HTTP $($health.Status) $($health.Body)"
+Add-Result 'GET /api/health returns 200' ($health.Status -eq 200) "HTTP $($health.Status) $($health.Body -replace '\s+', '')"
 
 # 2. Key Vault reference status as reported by App Service.
 $referenceUrl = "https://management.azure.com/subscriptions/$subscriptionId/resourceGroups/$resourceGroup/providers/Microsoft.Web/sites/$appName/config/configreferences/appsettings/API_KEY?api-version=2023-12-01"
@@ -90,15 +110,19 @@ Add-Result 'API_KEY app setting is a Key Vault reference' $isReference ($isRefer
 
 # 4. Protected endpoint.
 $protectedUrl = $outputs.protected_url.value
-$right = Invoke-Endpoint $protectedUrl @{ 'x-api-key' = $expectedKey }
 $wrong = Invoke-Endpoint $protectedUrl @{ 'x-api-key' = 'not-the-key' }
 $none = Invoke-Endpoint $protectedUrl
-Add-Result 'GET /api/protected with correct key returns 200' ($right.Status -eq 200) "HTTP $($right.Status)"
+if ($script:webAppName) {
+    Add-Skip 'GET /api/protected with correct key returns 200' 'Function App is private; the key is not sent through Kudu'
+}
+else {
+    $right = Invoke-Endpoint $protectedUrl @{ 'x-api-key' = $expectedKey }
+    Add-Result 'GET /api/protected with correct key returns 200' ($right.Status -eq 200) "HTTP $($right.Status)"
+}
 Add-Result 'GET /api/protected with wrong key returns 401' ($wrong.Status -eq 401) "HTTP $($wrong.Status)"
 Add-Result 'GET /api/protected without key returns 401' ($none.Status -eq 401) "HTTP $($none.Status)"
 
 # 5. Least-privilege access policy for the app identity.
-$app = Invoke-AzCli functionapp show --name $appName --resource-group $resourceGroup
 $principalIds = @($app.identity.userAssignedIdentities.PSObject.Properties.Value | ForEach-Object principalId)
 $vault = Invoke-AzCli keyvault show --name $vaultName --resource-group $resourceGroup
 $policy = @($vault.properties.accessPolicies | Where-Object { $principalIds -contains $_.objectId })
@@ -123,4 +147,5 @@ if ($failed.Count -gt 0) {
     Write-Host "Milestone 1: $($failed.Count) of $($results.Count) checks FAILED" -ForegroundColor Red
     exit 1
 }
-Write-Host "Milestone 1: all $($results.Count) checks passed" -ForegroundColor Green
+$skipped = @($results | Where-Object Result -EQ 'SKIP').Count
+Write-Host "Milestone 1: all $($results.Count - $skipped) checks passed$(if ($skipped) { " ($skipped skipped)" })" -ForegroundColor Green

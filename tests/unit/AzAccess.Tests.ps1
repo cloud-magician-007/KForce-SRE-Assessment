@@ -143,3 +143,47 @@ Describe 'ConvertFrom-LogAnalyticsTable' {
         @(ConvertFrom-LogAnalyticsTable -Table $table).Count | Should -Be 0
     }
 }
+
+Describe 'Format-KuduCurlCommand' {
+    It 'builds a curl command that prints the status after the body' {
+        Format-KuduCurlCommand -Uri 'https://func.example.net/api/health' |
+            Should -Be 'curl -s -m 30 -w "\nHTTPSTATUS:%{http_code}" "https://func.example.net/api/health"'
+    }
+
+    It 'adds headers in a stable order' {
+        $command = Format-KuduCurlCommand -Uri 'https://func.example.net/api/protected' -Headers @{ 'x-b' = '2'; 'x-a' = '1' }
+        $command | Should -BeLike '*-H "x-a: 1" -H "x-b: 2" "https://func.example.net/api/protected"'
+    }
+
+    It 'rejects characters that cmd.exe would interpret' -ForEach @(
+        @{ Uri = 'https://func.example.net/api/health&del x' }
+        @{ Uri = 'https://func.example.net/api/"health' }
+        @{ Uri = 'https://func.example.net/api/%PATH%' }
+        @{ Uri = 'ftp://func.example.net/' }
+    ) {
+        { Format-KuduCurlCommand -Uri $Uri } | Should -Throw
+    }
+
+    It 'rejects unsafe header names and values' {
+        { Format-KuduCurlCommand -Uri 'https://a.example.net' -Headers @{ 'x-a' = 'v|calc' } } | Should -Throw
+        { Format-KuduCurlCommand -Uri 'https://a.example.net' -Headers @{ 'bad name' = 'v' } } | Should -Throw
+    }
+}
+
+Describe 'ConvertFrom-KuduCurlOutput' {
+    It 'splits body and status' {
+        $result = ConvertFrom-KuduCurlOutput -Output "{`"status`":`"ok`"}`r`nHTTPSTATUS:200`r`n"
+        $result.Status | Should -Be 200
+        $result.Body | Should -Be '{"status":"ok"}'
+    }
+
+    It 'handles an empty body' {
+        (ConvertFrom-KuduCurlOutput -Output "`nHTTPSTATUS:401").Status | Should -Be 401
+    }
+
+    It 'returns status 0 when curl printed no status' {
+        $result = ConvertFrom-KuduCurlOutput -Output 'curl: (6) Could not resolve host'
+        $result.Status | Should -Be 0
+        $result.Body | Should -Be 'curl: (6) Could not resolve host'
+    }
+}

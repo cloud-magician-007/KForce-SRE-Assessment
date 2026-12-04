@@ -82,3 +82,18 @@ output "query_pack_name" {
   description = "Query pack holding the saved storage access queries."
   value       = azurerm_log_analytics_query_pack.this.name
 }
+
+output "web_app_name" {
+  description = "Web App used to validate private access to the Function App (M4)."
+  value       = azurerm_windows_web_app.this.name
+}
+
+output "web_app_kudu_url" {
+  description = "Development Tools (Kudu) for the Web App."
+  value       = "https://${azurerm_windows_web_app.this.name}.scm.azurewebsites.net"
+}
+
+output "function_private_ip" {
+  description = "Private IP address of the Function App's private endpoint."
+  value       = azurerm_private_endpoint.func.private_service_connection[0].private_ip_address
+}

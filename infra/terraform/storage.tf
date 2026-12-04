@@ -1,9 +1,11 @@
 # Storage used by the Functions runtime (AzureWebJobsStorage) and holding the deployment package.
 # Shared-key access is disabled: every caller authenticates with Entra ID.
 #
-# Accepted until M4: without VNet integration the Function App cannot reach storage behind a
-# default-Deny firewall (App Service is not a trusted service). Access is identity-only meanwhile.
-# M4 adds private networking and removes this exception.
+# Accepted risk (reviewed in M4): access is identity-only (shared keys disabled). A default-Deny
+# firewall would block Terraform's package upload, the M3 demo and the M5 laptop script whenever
+# the laptop's IP changes. Production path: private endpoints for blob/queue/table/file, Function
+# App VNet integration, and a deployment agent inside the network. See
+# docs/milestones/M4-network-isolation.md.
 #trivy:ignore:AVD-AZU-0012
 #trivy:ignore:AZU-0012
 resource "azurerm_storage_account" "func" {
@@ -24,7 +26,7 @@ resource "azurerm_storage_account" "func" {
   cross_tenant_replication_enabled = false
   local_user_enabled               = false # no SFTP/local-user access paths
 
-  # Reachable over the public endpoint, authenticated by identity only. M4 revisits network access.
+  # Reachable over the public endpoint, authenticated by identity only (see the note above).
   public_network_access = "Enabled"
 
   blob_properties {
