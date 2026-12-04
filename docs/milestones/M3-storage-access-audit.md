@@ -170,4 +170,4 @@ Covered by the M1 `terraform destroy`.
 | First storage logs take up to an hour after the diagnostic settings are created | Deploy and run the demo well before presenting; later runs arrive within minutes |
 | Anonymous requests that fail are not logged by Azure Storage | The demo's failures are authenticated requests, which are always logged |
 | The Function App's lease traffic dominates the timeline | Use `callerFilter`, or the summary query first |
-| M4 restricts network access to storage | Revisited in M4: the laptop needs a path to storage for the demo and M5 |
+| Network restrictions on storage | M4 keeps storage on its public endpoint (identity-only), so the demo and the M5 laptop script keep working; see the M4 design decisions |
