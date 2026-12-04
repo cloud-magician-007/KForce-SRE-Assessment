@@ -205,5 +205,93 @@ function Invoke-LogAnalyticsQuery {
     ConvertFrom-LogAnalyticsTable -Table $response.tables[0]
 }
 
-Export-ModuleMember -Function Invoke-AzCli, Test-AzActionAllowed, ConvertTo-RedactedText, Get-AzRegionAbbreviation,
-    ConvertFrom-LogAnalyticsTable, Invoke-LogAnalyticsQuery
+function Invoke-KuduCommand {
+    <#
+    .SYNOPSIS
+        Runs a command in a Windows App Service app's Kudu (Development Tools) console.
+    .DESCRIPTION
+        Uses the Kudu command API with an Entra ID token for the signed-in Azure CLI identity, so
+        no publishing credentials are needed. The command runs in cmd.exe on the app's worker,
+        inside the app's network context (VNet integration, DNS).
+    .EXAMPLE
+        Invoke-KuduCommand -AppName app-sre-lab-eus-01 -Command 'nameresolver example.com'
+    #>
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param(
+        [Parameter(Mandatory)][ValidatePattern('^[a-z0-9-]{2,60}$')][string]$AppName,
+        [Parameter(Mandatory)][string]$Command,
+        [ValidateRange(10, 600)][int]$TimeoutSec = 120
+    )
+    $token = (Invoke-AzCli account get-access-token --resource 'https://management.azure.com/').accessToken
+    $body = @{ command = $Command; dir = 'C:\home' } | ConvertTo-Json -Compress
+    $response = Invoke-RestMethod -Method Post -Uri "https://$AppName.scm.azurewebsites.net/api/command" `
+        -Headers @{ Authorization = "Bearer $token" } -ContentType 'application/json' -Body $body -TimeoutSec $TimeoutSec
+    [pscustomobject]@{ Output = [string]$response.Output; Error = [string]$response.Error; ExitCode = [int]$response.ExitCode }
+}
+
+function Format-KuduCurlCommand {
+    <#
+    .SYNOPSIS
+        Builds a cmd.exe curl command line that prints the response body and then the HTTP status.
+    .DESCRIPTION
+        Rejects characters that cmd.exe would interpret, so values cannot change the command.
+    .EXAMPLE
+        Format-KuduCurlCommand -Uri 'https://example.com/api/health'
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param(
+        [Parameter(Mandatory)][string]$Uri,
+        [hashtable]$Headers = @{},
+        [ValidateRange(1, 120)][int]$TimeoutSec = 30
+    )
+    $unsafe = '["%&|<>^`\r\n]'
+    if ($Uri -notmatch '^https?://' -or $Uri -match $unsafe) { throw "Unsupported URL for a Kudu curl command: $Uri" }
+    $headerArguments = foreach ($key in ($Headers.Keys | Sort-Object)) {
+        $header = "${key}: $($Headers[$key])"
+        if ($key -notmatch '^[A-Za-z0-9-]+$' -or $header -match $unsafe) { throw "Unsupported header for a Kudu curl command: $key" }
+        "-H `"$header`""
+    }
+    $parts = @('curl', '-s', '-m', $TimeoutSec, '-w', '"\nHTTPSTATUS:%{http_code}"') + @($headerArguments) + @("`"$Uri`"")
+    return ($parts -join ' ')
+}
+
+function ConvertFrom-KuduCurlOutput {
+    <#
+    .SYNOPSIS
+        Splits the output of a Format-KuduCurlCommand command into status code and body.
+    .EXAMPLE
+        ConvertFrom-KuduCurlOutput -Output $result.Output
+    #>
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param([AllowEmptyString()][string]$Output)
+
+    $match = [regex]::Match($Output, '(?s)^(.*?)\r?\n?HTTPSTATUS:(\d{3})\s*$')
+    if (-not $match.Success) { return [pscustomobject]@{ Status = 0; Body = $Output.Trim() } }
+    [pscustomobject]@{ Status = [int]$match.Groups[2].Value; Body = $match.Groups[1].Value.Trim() }
+}
+
+function Invoke-KuduHttpRequest {
+    <#
+    .SYNOPSIS
+        Sends an HTTP GET from inside a Windows App Service app (through Kudu) and returns the status
+        and body. Used to reach endpoints that are only reachable from the app's network.
+    .EXAMPLE
+        Invoke-KuduHttpRequest -AppName app-sre-lab-eus-01 -Uri https://func.azurewebsites.net/api/health
+    #>
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param(
+        [Parameter(Mandatory)][string]$AppName,
+        [Parameter(Mandatory)][string]$Uri,
+        [hashtable]$Headers = @{}
+    )
+    $result = Invoke-KuduCommand -AppName $AppName -Command (Format-KuduCurlCommand -Uri $Uri -Headers $Headers)
+    ConvertFrom-KuduCurlOutput -Output $result.Output
+}
+
+Export-ModuleMember -Function Get-OptionalProperty, Invoke-AzCli, Test-AzActionAllowed, ConvertTo-RedactedText, Get-AzRegionAbbreviation,
+    ConvertFrom-LogAnalyticsTable, Invoke-LogAnalyticsQuery,
+    Invoke-KuduCommand, Format-KuduCurlCommand, ConvertFrom-KuduCurlOutput, Invoke-KuduHttpRequest

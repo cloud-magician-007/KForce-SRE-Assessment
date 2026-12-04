@@ -100,3 +100,39 @@ variable "function_app_max_instances" {
     error_message = "function_app_max_instances must be between 1 and 20."
   }
 }
+
+# ---- M4: network isolation --------------------------------------------------------------------------
+
+variable "private_dns_zone_resource_group_name" {
+  description = "Resource group of an existing privatelink.azurewebsites.net zone (for example a central DNS resource group). Null creates the zone in this deployment's resource group."
+  type        = string
+  default     = null
+}
+
+variable "function_vnet_address_space" {
+  description = "Address space of the Function App's private network (private endpoint subnet)."
+  type        = string
+  default     = "10.10.0.0/24"
+
+  validation {
+    condition     = can(cidrhost(var.function_vnet_address_space, 0))
+    error_message = "function_vnet_address_space must be a valid CIDR block."
+  }
+}
+
+variable "web_vnet_address_space" {
+  description = "Address space of the Web App's network (outbound VNet integration subnet). Must not overlap the Function App network."
+  type        = string
+  default     = "10.20.0.0/24"
+
+  validation {
+    condition     = can(cidrhost(var.web_vnet_address_space, 0))
+    error_message = "web_vnet_address_space must be a valid CIDR block."
+  }
+}
+
+variable "web_app_sku" {
+  description = "App Service plan SKU for the Web App. Basic (B1) or higher supports VNet integration."
+  type        = string
+  default     = "B1"
+}

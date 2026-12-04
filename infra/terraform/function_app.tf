@@ -16,7 +16,7 @@ resource "azurerm_windows_function_app" "this" {
   functions_extension_version = "~4"
 
   https_only                                     = true
-  public_network_access_enabled                  = true # M4 disables this and adds a private endpoint
+  public_network_access_enabled                  = false # reachable only through its private endpoint (network.tf)
   ftp_publish_basic_authentication_enabled       = false
   webdeploy_publish_basic_authentication_enabled = false
   builtin_logging_enabled                        = false # needs an account key; M2 adds Application Insights

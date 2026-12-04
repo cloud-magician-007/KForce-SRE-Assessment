@@ -10,12 +10,14 @@ resource "azurerm_key_vault" "this" {
   soft_delete_retention_days = 7
   purge_protection_enabled   = var.key_vault_purge_protection
 
-  # Public endpoint for now; M4 revisits network access.
+  # Public endpoint, identity-only access (access policies). See the exception below.
   public_network_access_enabled = true
 
-  # Accepted until M4: App Service Key Vault references are not a trusted service that can bypass
-  # the vault firewall, so default Deny would break the API_KEY reference while the Function App
-  # has no VNet integration. M4 adds private networking and removes this exception.
+  # Accepted risk (reviewed in M4): every call needs an Entra ID identity with an access policy;
+  # there are no keys. Default Deny would need the Function App to resolve its Key Vault
+  # reference through VNet integration, and the deployer's IP allow-listed for Terraform, which
+  # breaks deployments whenever that IP changes. Production path: private endpoint for the vault
+  # plus a deployment agent inside the network. See docs/milestones/M4-network-isolation.md.
   #trivy:ignore:AVD-AZU-0013
   #trivy:ignore:AZU-0013
   network_acls {

@@ -13,3 +13,6 @@ owner               = "<your-name>"
 # instance = "01"
 # tags     = { cost-center = "<value>" }   # add any tags required by Azure Policy
 # key_vault_purge_protection = true         # final deployment only: cannot be turned off again
+
+# M4: existing central privatelink.azurewebsites.net zone. Leave unset to create the zone here.
+# private_dns_zone_resource_group_name = "<dns-zone-resource-group>"
