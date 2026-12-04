@@ -82,10 +82,11 @@ sequenceDiagram
 - App Service health check on `/api/health`: an instance that cannot read its secret is taken out
   of rotation.
 
-Accepted until M4: Key Vault and Storage are reachable on their public endpoints, authenticated by
+Accepted risk: Key Vault and Storage are reachable on their public endpoints, authenticated by
 identity only. Without VNet integration the Function App cannot reach them behind a default-deny
 firewall, because App Service is not a trusted service. The two Trivy exceptions are recorded at
-the resources and are removed in M4.
+the resources. M4 reviewed this and kept it, with the reasoning and the production path in the
+[M4 design decisions](M4-network-isolation.md#design-decisions).
 
 ## Runbook
 
@@ -143,9 +144,25 @@ within 24 hours, or immediately after the app restarts.
 terraform -chdir=infra/terraform destroy -var-file=envs/lab.tfvars
 ```
 
-`TF_VAR_api_key` must still be set (any value works for destroy). The Key Vault stays soft-deleted
-for 7 days; the next apply recovers it automatically. The state storage account is not managed by
-Terraform and is not affected.
+`TF_VAR_api_key` must still be set (any value works for destroy). The state storage account is not
+managed by Terraform and is not affected.
+
+The Key Vault stays soft-deleted for 7 days and keeps its name reserved. Purging it needs
+subscription-scope rights, which the lab identity does not have.
+
+### Redeploy after a tear down
+
+```bash
+pwsh ./infra/bootstrap/Restore-KeyVault.ps1    # add -WhatIf to preview
+terraform -chdir=infra/terraform plan -var-file=envs/lab.tfvars -out=tfplan
+terraform -chdir=infra/terraform apply tfplan
+```
+
+The provider can recover a soft-deleted vault by itself, but it first reads the deleted vault at
+subscription scope, so with resource-group-only rights the apply fails. The script recovers the
+vault with a request scoped to the resource group and imports it into state. When there is nothing
+to recover, it changes nothing. Terraform then recreates the access policies and recovers the
+API-KEY secret.
 
 ## Live-demo risks
 
@@ -153,6 +170,6 @@ Terraform and is not affected.
 |---|---|
 | A globally unique name is taken | Check names beforehand; set `instance = "02"` to move all names |
 | A new role assignment has not propagated, so the package upload returns 403 | Terraform waits 60 s after creating role assignments; if it still fails, run plan and apply again |
-| The Key Vault name is held by a soft-deleted vault | The provider recovers it on apply; otherwise bump `instance` |
+| The Key Vault name is held by a soft-deleted vault | Run `infra/bootstrap/Restore-KeyVault.ps1` before apply; otherwise bump `instance` |
 | EP1 plan creation is slow | 2 to 5 minutes is normal; nothing to do but wait |
 | Cold start on the first request | `Test-Milestone1.ps1` retries `/api/health` for up to 5 minutes |

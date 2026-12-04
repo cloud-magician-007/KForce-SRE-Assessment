@@ -40,13 +40,13 @@ flowchart LR
   KV -- "audit events" --> LAW
 ```
 
-Each milestone document will contain the diagram for that stage.
+Each milestone document contains the diagram for that stage.
 
 ## Repository layout
 
 ```text
 infra/
-  bootstrap/                     One-time Terraform state backend (PowerShell; Terraform cannot create its own backend)
+  bootstrap/                     State backend (one-time) and Key Vault recovery before a redeploy (PowerShell)
   terraform/                     Root module: one configuration, one state
     envs/*.tfvars.example        Per-environment inputs (real .tfvars files are git-ignored)
 src/functions/                   PowerShell Function App code (deployed by Terraform as a run-from-package zip)
@@ -85,7 +85,10 @@ docs/milestones/                 Per-milestone design, runbook and validation
 On macOS, `scripts/Install-Toolchain.sh` installs all of them into `~/.local` without `sudo` and
 verifies every download against the publisher's SHA-256 checksums.
 
-Azure access: an existing resource group and an identity with at least **Contributor** on it.
+Azure access: an existing resource group and an identity with **Owner** on it (or Contributor plus
+Role Based Access Control Administrator), because the deployment creates role assignments for the
+managed identity and the deployer. To use a central private DNS zone (M4), the identity also needs
+Private DNS Zone Contributor on that zone.
 `scripts/Test-LabAccess.ps1` reports exactly what the identity can do and what that implies for the design.
 
 ## Quick start
@@ -110,6 +113,11 @@ terraform -chdir=infra/terraform plan  -var-file=envs/lab.tfvars -out=tfplan
 terraform -chdir=infra/terraform apply tfplan
 ```
 
+Redeploying after `terraform destroy`: run `pwsh ./infra/bootstrap/Restore-KeyVault.ps1` before
+step 5. It recovers the soft-deleted Key Vault with resource-group rights only (see
+[M1 runbook](docs/milestones/M1-function-app-keyvault.md#redeploy-after-a-tear-down)). A full
+deployment creates 46 resources, or 45 when the vault was recovered and imported.
+
 ## Naming
 
 Resources follow the Cloud Adoption Framework pattern `<type>-<workload>-<environment>-<region>-<instance>`.
@@ -123,8 +131,9 @@ With the defaults (`sre`, `lab`, East US, `01`):
 | Function App | `func-sre-lab-eus-01` |
 | Web App | `app-sre-lab-eus-01` |
 
-Storage accounts, Key Vaults and App Service apps need globally unique names. If one is taken, or
-held by a soft-deleted Key Vault, set `instance = "02"`.
+Storage accounts, Key Vaults and App Service apps need globally unique names. If one is taken by
+someone else, set `instance = "02"`. A Key Vault name held by this deployment's own soft-deleted
+vault is recovered by `infra/bootstrap/Restore-KeyVault.ps1`.
 
 ## Security practices
 
@@ -134,8 +143,8 @@ held by a soft-deleted Key Vault, set `instance = "02"`.
   live in git-ignored `*.tfvars` and `backend.hcl` files; only `*.example` templates are committed.
 - **Remote, versioned state** in a storage account with HTTPS only, TLS 1.2, no anonymous access,
   blob versioning and soft delete.
-- **Least privilege.** The configuration works with Contributor on a single resource group and
-  registers no resource providers. Workloads authenticate with managed identities.
+- **Least privilege.** The configuration needs rights on a single resource group only (no
+  subscription-scope permissions) and registers no resource providers. Workloads authenticate with managed identities.
 
 ## Development workflow
 
