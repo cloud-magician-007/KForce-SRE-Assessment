@@ -54,7 +54,8 @@ are unchanged.
 `random-numbers/<source>/random-number-<yyyyMMdd-HHmmss>Z.txt`, for example
 `random-numbers/function/random-number-20261207-083000Z.txt` for the Monday 03:30 Eastern run. The
 file holds only the number. Blob metadata records `source` (`laptop` or `function`) and
-`generated` (UTC). The time in the name is UTC so names sort correctly across daylight saving
+`generated` (UTC, exact). The time in the name is rounded to the nearest second, because the host
+can fire a timer a few milliseconds early. It is UTC so names sort correctly across daylight saving
 changes.
 
 ## Design decisions
@@ -65,7 +66,7 @@ changes.
 | Time zone | US Eastern (`WEBSITE_TIME_ZONE`) | Kforce is US-East based and the resources are in East US, so 3:30 means 3:30 for the reviewers, all year | UTC |
 | Schedule location | App setting `RANDOM_NUMBER_SCHEDULE`, referenced as `%RANDOM_NUMBER_SCHEDULE%` | Change the schedule in the portal or Terraform without redeploying code (requirement 4: "configured manually") | Schedule hard-coded in `function.json` |
 | Deployment | Same package as the other functions, deployed by Terraform | Repeatable and versioned like M1 to M4. Requirement 4 allows manual deployment but does not require it; a portal-created function would be lost on the next package deploy | Creating the function in the portal |
-| On-demand run | Functions admin endpoint, called from the Web App's Kudu | The app is private. The host key is fetched with the operator's Entra ID login and written to a temporary file on the Web App that is deleted right after, so it never appears on a command line or in Kudu's logs | Waiting for the next scheduled run |
+| On-demand run | Functions admin endpoint, called from the Web App's Kudu | The app is private. The master key (the admin endpoint requires it) is fetched with the operator's Entra ID login and written to a temporary file on the Web App that is deleted right after, so it never appears on a command line or in Kudu's logs | Waiting for the next scheduled run |
 | Missed runs | `useMonitor: true` | The host records schedule status in storage; a run missed during a restart is executed late and flagged `IsPastDue` in the log | No schedule monitor |
 | Random source | `RandomNumberGenerator` | Uniform and unpredictable; `Get-Random` is not cryptographic and cannot reach 20 digits anyway | `Get-Random` |
 

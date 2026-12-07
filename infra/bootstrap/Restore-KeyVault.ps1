@@ -22,7 +22,7 @@
     recovers the soft-deleted API-KEY secret inside the vault.
 
 .EXAMPLE
-    export AZURE_CONFIG_DIR="$HOME/.azure-kforce-lab"
+    export AZURE_CONFIG_DIR="$HOME/.azure-assessment"
     pwsh ./infra/bootstrap/Restore-KeyVault.ps1
 
 .EXAMPLE

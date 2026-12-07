@@ -40,6 +40,9 @@ function Get-RandomNumberBlobName {
     <#
     .SYNOPSIS
         Returns the blob name for a file: <source>/random-number-<UTC timestamp>Z.txt
+    .DESCRIPTION
+        The timestamp is rounded to the nearest second. The Functions host can fire a timer a few
+        milliseconds before the scheduled time, so a 03:30 run is named 033000, not 032959.
     .EXAMPLE
         Get-RandomNumberBlobName -Source laptop -Timestamp ([datetimeoffset]::UtcNow)
     #>
@@ -49,7 +52,8 @@ function Get-RandomNumberBlobName {
         [Parameter(Mandatory)][ValidatePattern('^[a-z0-9-]{1,30}$')][string]$Source,
         [Parameter(Mandatory)][datetimeoffset]$Timestamp
     )
-    return "$Source/random-number-$($Timestamp.UtcDateTime.ToString('yyyyMMdd-HHmmss', [cultureinfo]::InvariantCulture))Z.txt"
+    $rounded = $Timestamp.UtcDateTime.AddMilliseconds(500)   # the format drops the fraction, so this rounds
+    return "$Source/random-number-$($rounded.ToString('yyyyMMdd-HHmmss', [cultureinfo]::InvariantCulture))Z.txt"
 }
 
 function Get-ManagedIdentityToken {

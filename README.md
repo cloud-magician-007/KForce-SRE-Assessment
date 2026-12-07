@@ -52,7 +52,6 @@ infra/
 src/functions/                   PowerShell Function App code (deployed by Terraform as a run-from-package zip)
 queries/storage/                 KQL for storage access auditing (deployed by Terraform to a query pack)
 scripts/
-  Install-Toolchain.sh           Pinned, checksum-verified tool install for macOS (no sudo)
   Test-LabAccess.ps1             Read-only check of permissions, policy, providers and SKUs in the target resource group
   Test-Milestone1.ps1            Automated validation of the M1 deployment
   Test-Milestone2.ps1            Automated validation of the M2 deployment (KQL against Log Analytics)
@@ -82,8 +81,7 @@ docs/milestones/                 Per-milestone design, runbook and validation
 | pre-commit | 4.7.0 | Local hooks |
 | Pester / PSScriptAnalyzer | 6.2.0 / 1.25.0 | PowerShell tests and linting |
 
-On macOS, `scripts/Install-Toolchain.sh` installs all of them into `~/.local` without `sudo` and
-verifies every download against the publisher's SHA-256 checksums.
+CI pins the same versions, so local checks and CI give the same results.
 
 Azure access: an existing resource group and an identity with **Owner** on it (or Contributor plus
 Role Based Access Control Administrator), because the deployment creates role assignments for the

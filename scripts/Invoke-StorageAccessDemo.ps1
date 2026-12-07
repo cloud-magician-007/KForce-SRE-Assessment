@@ -20,7 +20,7 @@
     account (granted to the deployer by Terraform). Creates nothing that outlives the run.
 
 .EXAMPLE
-    export AZURE_CONFIG_DIR="$HOME/.azure-kforce-lab"
+    export AZURE_CONFIG_DIR="$HOME/.azure-assessment"
     pwsh ./scripts/Invoke-StorageAccessDemo.ps1
 #>
 [CmdletBinding()]

@@ -24,7 +24,7 @@
     Read-only apart from GET requests. Kudu is called with your Entra ID login.
 
 .EXAMPLE
-    export AZURE_CONFIG_DIR="$HOME/.azure-kforce-lab"
+    export AZURE_CONFIG_DIR="$HOME/.azure-assessment"
     pwsh ./scripts/Test-Milestone4.ps1
 #>
 [CmdletBinding()]

@@ -21,7 +21,7 @@
     User names are not printed, so the output is safe to show on screen.
 
 .EXAMPLE
-    export AZURE_CONFIG_DIR="$HOME/.azure-kforce-lab"
+    export AZURE_CONFIG_DIR="$HOME/.azure-assessment"
     pwsh ./scripts/Test-Milestone3.ps1
 #>
 [CmdletBinding()]

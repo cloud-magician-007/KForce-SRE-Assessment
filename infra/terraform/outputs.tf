@@ -18,11 +18,6 @@ output "name_prefix" {
   value       = local.name_prefix
 }
 
-output "name_compact" {
-  description = "Name stem without hyphens, for resources that do not allow them (storage accounts)."
-  value       = local.name_compact
-}
-
 output "function_app_name" {
   description = "Function App name."
   value       = azurerm_windows_function_app.this.name
