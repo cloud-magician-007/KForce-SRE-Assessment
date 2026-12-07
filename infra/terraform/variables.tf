@@ -85,9 +85,9 @@ variable "api_key_version" {
 }
 
 variable "key_vault_purge_protection" {
-  description = "Enable Key Vault purge protection. Once enabled it cannot be turned off, and the vault name stays reserved for the retention period after deletion. Keep false while iterating; set true for the final deployment."
+  description = "Enable Key Vault purge protection. Once enabled it cannot be turned off, and a deleted vault cannot be purged before the retention period ends. Set false only for short-lived test environments."
   type        = bool
-  default     = false
+  default     = true
 }
 
 variable "function_app_max_instances" {
