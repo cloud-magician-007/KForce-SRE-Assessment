@@ -32,10 +32,10 @@ flowchart LR
     QP["Query pack pack-sre-lab-eus-01<br/>storage access KQL"]
     WEB["Web App app-sre-lab-eus-01<br/>plan asp-web-sre-lab-eus-01 (B1)<br/>Kudu development tools"]
     subgraph vnetW["vnet-web-sre-lab-eus-01 10.20.0.0/24"]
-      WINT["snet-web-outbound<br/>nsg-web-outbound"]
+      WINT["snet-web-outbound<br/>nsg-web-outbound-sre-lab-eus-01"]
     end
     subgraph vnetF["vnet-func-sre-lab-eus-01 10.10.0.0/24"]
-      PE["snet-pe, nsg-pe<br/>private endpoint pe-func-sre-lab-eus-01"]
+      PE["snet-pe, nsg-pe-sre-lab-eus-01<br/>private endpoint pe-func-sre-lab-eus-01"]
     end
   end
 

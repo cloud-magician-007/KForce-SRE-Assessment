@@ -30,10 +30,10 @@ flowchart LR
   NET -- "portal, Kudu (Entra ID)" --> WEB
 
   subgraph vnetW["vnet-web-sre-lab-eus-01 10.20.0.0/24"]
-    WINT["snet-web-outbound 10.20.0.0/27<br/>delegated to App Service<br/>nsg-web-outbound"]
+    WINT["snet-web-outbound 10.20.0.0/27<br/>delegated to App Service<br/>nsg-web-outbound-sre-lab-eus-01"]
   end
   subgraph vnetF["vnet-func-sre-lab-eus-01 10.10.0.0/24"]
-    PE["snet-pe 10.10.0.0/27, nsg-pe<br/>pe-func-sre-lab-eus-01<br/>private IP 10.10.0.x"]
+    PE["snet-pe 10.10.0.0/27, nsg-pe-sre-lab-eus-01<br/>pe-func-sre-lab-eus-01<br/>private IP 10.10.0.x"]
   end
 
   WEB["Web App app-sre-lab-eus-01<br/>Windows B1, Kudu"] -- "outbound VNet integration" --> WINT
