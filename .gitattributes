@@ -1,0 +1,11 @@
+# Normalise line endings in the repo; scripts must stay LF so they run on macOS/Linux agents.
+* text=auto eol=lf
+*.ps1   text eol=lf
+*.psm1  text eol=lf
+*.psd1  text eol=lf
+*.sh    text eol=lf
+*.tf    text eol=lf
+*.kql   text eol=lf
+*.md    text eol=lf
+*.png   binary
+*.zip   binary

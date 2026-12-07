@@ -1,0 +1,54 @@
+# Install once per clone:  pre-commit install
+# Run on everything:        pre-commit run --all-files
+# System hooks: install the tools at the versions listed in the README (the same versions CI uses).
+default_install_hook_types: [pre-commit, pre-push]
+default_stages: [pre-commit]
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c  # v6.0.0
+    hooks:
+      - id: trailing-whitespace
+        args: [--markdown-linebreak-ext=md]
+      - id: end-of-file-fixer
+      - id: mixed-line-ending
+        args: [--fix=lf]
+      - id: check-yaml
+      - id: check-json
+      - id: check-merge-conflict
+      - id: check-added-large-files
+        args: [--maxkb=500]
+      - id: detect-private-key
+      # Long-lived branches only change through pull requests.
+      - id: no-commit-to-branch
+        args: [--branch, main, --branch, stage, --branch, test, --branch, dev]
+
+  - repo: local
+    hooks:
+      - id: gitleaks
+        name: gitleaks (secret scan of staged changes)
+        entry: gitleaks git --pre-commit --staged --redact --verbose --config .gitleaks.toml
+        language: system
+        pass_filenames: false
+
+      - id: terraform-checks
+        name: terraform fmt / validate / tflint
+        entry: pwsh -NoProfile -File scripts/ci/Invoke-TerraformChecks.ps1
+        language: system
+        files: \.(tf|hcl)$
+        pass_filenames: false
+
+      - id: psscriptanalyzer
+        name: PSScriptAnalyzer
+        entry: pwsh -NoProfile -File scripts/ci/Invoke-PowerShellChecks.ps1 -SkipTests
+        language: system
+        files: \.(ps1|psm1|psd1)$
+        pass_filenames: false
+
+      - id: pester-unit
+        name: Pester unit tests
+        entry: pwsh -NoProfile -File scripts/ci/Invoke-PowerShellChecks.ps1 -SkipLint
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages: [pre-push]
