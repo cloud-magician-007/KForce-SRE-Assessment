@@ -11,36 +11,61 @@ in five milestones and deployed with Terraform into a single pre-provisioned res
 | M4 | Network isolation | Function App reachable only through a private endpoint; a Web App on a separate network reaches it privately | Done | [M4](docs/milestones/M4-network-isolation.md) |
 | M5 | Scheduled PowerShell | One script, run from a laptop or by a timer function, writes a random 20-digit number to storage (Mon/Wed/Fri, every 6 h at :30) | Done | [M5](docs/milestones/M5-scheduled-random-number.md) |
 
-## Target architecture
+## Architecture
+
+The deployed design after all five milestones: every resource and how it connects. Each milestone
+document shows its own stage in more detail.
 
 ```mermaid
 flowchart LR
+  OPS["Operator laptop<br/>Terraform, Azure CLI, scripts<br/>(Entra ID)"]
+  NET["Internet"]
+  DNS[("privatelink.azurewebsites.net<br/>central zone, records for the app and scm site")]
+
   subgraph rg["Resource group"]
-    subgraph vnetW["vnet-web"]
-      WINT["snet-web-outbound (VNet integration)"]
+    ID["Managed identity<br/>id-sre-lab-eus-01"]
+    FUNC["Function App func-sre-lab-eus-01<br/>plan asp-sre-lab-eus-01 (EP1)<br/>health, protected, random-number timer<br/>public network access disabled"]
+    KV["Key Vault kv-sre-lab-eus-01<br/>secret API-KEY, access policies"]
+    ST["Storage stsrelabeus01, shared keys disabled<br/>code package, host storage,<br/>audit-demo container and share, random-numbers"]
+    APPI["Application Insights<br/>appi-sre-lab-eus-01"]
+    LAW[("Log Analytics<br/>log-sre-lab-eus-01")]
+    QP["Query pack pack-sre-lab-eus-01<br/>storage access KQL"]
+    WEB["Web App app-sre-lab-eus-01<br/>plan asp-web-sre-lab-eus-01 (B1)<br/>Kudu development tools"]
+    subgraph vnetW["vnet-web-sre-lab-eus-01 10.20.0.0/24"]
+      WINT["snet-web-outbound<br/>nsg-web-outbound"]
     end
-    subgraph vnetF["vnet-func"]
-      PE["snet-pe (private endpoint)"]
+    subgraph vnetF["vnet-func-sre-lab-eus-01 10.10.0.0/24"]
+      PE["snet-pe, nsg-pe<br/>private endpoint pe-func-sre-lab-eus-01"]
     end
-    WEB["Web App"]
-    FUNC["Function App (public access disabled)"]
-    KV["Key Vault (access policies)"]
-    ST["Storage account"]
-    APPI["Application Insights"]
-    LAW["Log Analytics"]
   end
-  DNS[("privatelink.azurewebsites.net (central lab zone)")]
-  WEB --> WINT -- "peering" --> PE --> FUNC
-  DNS -. linked .- vnetW
-  DNS -. linked .- vnetF
-  FUNC -- "managed identity" --> KV
-  FUNC --> ST
-  FUNC --> APPI --> LAW
-  ST -- "blob / file logs" --> LAW
-  KV -- "audit events" --> LAW
+
+  NET -. "HTTPS refused (403)" .-> FUNC
+  OPS -- "Kudu console" --> WEB
+  WEB -- "outbound VNet integration" --> WINT
+  WINT == "VNet peering" ==> PE
+  PE -- "private link" --> FUNC
+  DNS -. "linked" .- vnetW
+  DNS -. "linked" .- vnetF
+
+  FUNC -. "runs as" .-> ID
+  ID -- "Key Vault reference (secrets Get)" --> KV
+  ID -- "host, package, timer files (data roles)" --> ST
+  ID -- "telemetry (Monitoring Metrics Publisher)" --> APPI
+  APPI --> LAW
+  FUNC & KV & ST -- "diagnostic settings" --> LAW
+  QP -. "runs against" .-> LAW
+
+  OPS -- "API-KEY value (write-only)" --> KV
+  OPS -- "package upload, M3 demo, M5 laptop script" --> ST
 ```
 
-Each milestone document contains the diagram for that stage.
+| Milestone | Adds |
+|---|---|
+| M1 | Function App and plan, managed identity, Key Vault, storage |
+| M2 | Application Insights, Log Analytics, diagnostic settings |
+| M3 | Storage access logs, audit container and share, query pack |
+| M4 | Both networks, peering, private endpoint, DNS links, Web App |
+| M5 | Timer function and the random-numbers container |
 
 ## Repository layout
 
@@ -146,7 +171,7 @@ vault is recovered by `infra/bootstrap/Restore-KeyVault.ps1`.
 
 ## Development workflow
 
-- Long-lived branches `dev` → `test` → `stage` → `main`, promoted through pull requests with merge commits.
+- Long-lived branches `dev` -> `test` -> `stage` -> `main`, promoted through pull requests with merge commits.
 - Work happens on `feature/<milestone>-<topic>` branches cut from `dev`.
 - `pre-commit install` once per clone; `pre-commit run --all-files` runs every local check.
 - CI runs on every pull request and never signs in to Azure.
