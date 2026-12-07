@@ -28,7 +28,7 @@
     up to an hour; later runs are fast.
 
 .EXAMPLE
-    export AZURE_CONFIG_DIR="$HOME/.azure-kforce-lab"
+    export AZURE_CONFIG_DIR="$HOME/.azure-assessment"
     pwsh ./scripts/Test-Milestone2.ps1
 #>
 [CmdletBinding()]
@@ -61,13 +61,6 @@ function Test-LogCategory([object[]]$Settings, [string]$WorkspaceId, [string]$Ca
         if (@($setting.logs | Where-Object { $_.category -eq $Category -and $_.enabled }).Count -gt 0) { return $true }
     }
     return $false
-}
-
-function Get-LogCount([string]$WorkspaceGuid, [string]$Query) {
-    $body = @{ query = $Query } | ConvertTo-Json -Compress
-    $response = Invoke-AzCli rest --method post --url "https://api.loganalytics.io/v1/workspaces/$WorkspaceGuid/query" `
-        --resource 'https://api.loganalytics.io' --headers 'Content-Type=application/json' --body $body
-    return [long]$response.tables[0].rows[0][0]
 }
 
 # ---- Context ------------------------------------------------------------------------------------------
@@ -133,10 +126,10 @@ Write-Host "  Sent $ProbeRequests requests with trace ID $traceId; waiting for i
 
 # The PowerShell worker prefixes Write-Information output with "INFORMATION: ".
 $queries = [ordered]@{
-    'Probe requests in AppRequests'        = "AppRequests | where TimeGenerated > ago(1h) | where OperationId == '$traceId' | count"
-    'Probe traces in AppTraces'            = "AppTraces | where TimeGenerated > ago(1h) | where OperationId == '$traceId' | where Message contains 'health: apiKey=' | count"
-    'Platform logs in FunctionAppLogs'     = 'FunctionAppLogs | where TimeGenerated > ago(1h) | count'
-    'Key Vault SecretGet in AZKVAuditLogs' = "AZKVAuditLogs | where TimeGenerated > ago(1d) | where OperationName == 'SecretGet' | count"
+    'Probe requests in AppRequests'        = "AppRequests | where TimeGenerated > ago(1h) | where OperationId == '$traceId' | summarize Rows = count()"
+    'Probe traces in AppTraces'            = "AppTraces | where TimeGenerated > ago(1h) | where OperationId == '$traceId' | where Message contains 'health: apiKey=' | summarize Rows = count()"
+    'Platform logs in FunctionAppLogs'     = 'FunctionAppLogs | where TimeGenerated > ago(1h) | summarize Rows = count()'
+    'Key Vault SecretGet in AZKVAuditLogs' = "AZKVAuditLogs | where TimeGenerated > ago(1d) | where OperationName == 'SecretGet' | summarize Rows = count()"
 }
 $counts = [ordered]@{}
 $lastError = @{}
@@ -146,7 +139,7 @@ $deadline = [datetime]::UtcNow.AddSeconds($TimeoutSeconds)
 do {
     foreach ($name in @($counts.Keys)) {
         if ($counts[$name] -gt 0) { continue }
-        try { $counts[$name] = Get-LogCount $workspaceGuid $queries[$name]; $lastError.Remove($name) }
+        try { $counts[$name] = [long](@(Invoke-LogAnalyticsQuery -WorkspaceId $workspaceGuid -Query $queries[$name])[0].Rows); $lastError.Remove($name) }
         catch { $lastError[$name] = ($_.Exception.Message -split "`n")[0] }
     }
     $pending = @($counts.Keys | Where-Object { $counts[$_] -eq 0 })

@@ -35,6 +35,13 @@ Describe 'Get-RandomNumberBlobName' {
         Get-RandomNumberBlobName -Source laptop -Timestamp $time | Should -Be 'laptop/random-number-20261204-143000Z.txt'
     }
 
+    It 'rounds to the nearest second, so an early timer run keeps the scheduled time' {
+        $early = [datetimeoffset]::Parse('2026-12-07T08:29:59.987Z')
+        Get-RandomNumberBlobName -Source function -Timestamp $early | Should -Be 'function/random-number-20261207-083000Z.txt'
+        $late = [datetimeoffset]::Parse('2026-12-07T08:30:00.400Z')
+        Get-RandomNumberBlobName -Source function -Timestamp $late | Should -Be 'function/random-number-20261207-083000Z.txt'
+    }
+
     It 'rejects unexpected source names' {
         { Get-RandomNumberBlobName -Source 'Bad/Name' -Timestamp ([datetimeoffset]::UtcNow) } | Should -Throw
     }

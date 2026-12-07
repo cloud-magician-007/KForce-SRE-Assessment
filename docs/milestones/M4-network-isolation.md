@@ -173,10 +173,10 @@ Checks 8 to 11 run the walkthrough's commands through the Kudu API with your Ent
 ### Earlier milestones after M4
 
 `Test-Milestone1.ps1` and `Test-Milestone2.ps1` detect that the Function App is private and send
-their HTTP requests from the Web App through Kudu. M1's "correct key returns 200" check is skipped
-in that mode, because the key would have to be passed on a command line on the Web App; checks 2
-and 3 still prove the key resolves from Key Vault. `Test-Milestone3.ps1` is unaffected (storage
-stays reachable).
+their HTTP requests from the Web App through Kudu. For M1's "correct key returns 200" check the key
+is written to a temporary file on the Web App and passed to curl from there, so it never appears on
+a command line; the file is deleted right after (the same method as the M5 on-demand run).
+`Test-Milestone3.ps1` is unaffected (storage stays reachable).
 
 ### Tear down
 

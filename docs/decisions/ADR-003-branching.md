@@ -9,11 +9,11 @@ easy to find in history, and nothing should reach the release branch without pas
 
 ## Decision
 
-- Long-lived branches: `dev` → `test` → `stage` → `main`.
+- Long-lived branches: `dev` -> `test` -> `stage` -> `main`.
 - Each piece of work happens on `feature/<milestone>-<topic>`, cut from `dev`
   (for example `feature/m1-function-app-keyvault`).
-- Changes move forward only through pull requests: feature → `dev`, then `dev` → `test` →
-  `stage` → `main`. Pull requests use **merge commits**, so each milestone's individual commits stay
+- Changes move forward only through pull requests: feature -> `dev`, then `dev` -> `test` ->
+  `stage` -> `main`. Pull requests use **merge commits**, so each milestone's individual commits stay
   visible in history.
 - CI must pass before merge. Locally, a pre-commit hook blocks direct commits to the long-lived
   branches.

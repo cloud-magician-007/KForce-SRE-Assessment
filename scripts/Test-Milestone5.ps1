@@ -14,11 +14,11 @@
       6. That run is recorded in Application Insights as a successful execution
 
     Check 5 calls the Functions admin endpoint from the Web App's network (the Function App is
-    private since M4). The host key is fetched with your Entra ID login and handed to curl in a
+    private since M4). The master key is fetched with your Entra ID login and handed to curl in a
     temporary file on the Web App, deleted right after, so it never appears on a command line.
 
 .EXAMPLE
-    export AZURE_CONFIG_DIR="$HOME/.azure-kforce-lab"
+    export AZURE_CONFIG_DIR="$HOME/.azure-assessment"
     pwsh ./scripts/Test-Milestone5.ps1
 #>
 [CmdletBinding()]

@@ -13,7 +13,7 @@ keys, connection strings or secret values exist in code, app settings or Terrafo
 | 3 | Key Vault | `kv-sre-lab-eus-01`, standard SKU, soft delete ([key_vault.tf](../../infra/terraform/key_vault.tf)) | Check 5 |
 | 4 | Secret `API-KEY` with the supplied value | `azurerm_key_vault_secret` with a write-only value supplied at deploy time | Checks 1, 4, 7 |
 | 5 | Vault access policy | Access-policy permission model; the app identity has `Get` on secrets only | Check 5 |
-| 6 | App setting references the secret | `API_KEY = @Microsoft.KeyVault(VaultName=…;SecretName=API-KEY)` | Checks 2, 3 |
+| 6 | App setting references the secret | `API_KEY = @Microsoft.KeyVault(VaultName=...;SecretName=API-KEY)` | Checks 2, 3 |
 | 7 | Validate the app works | `/api/health` and `/api/protected` ([src/functions](../../src/functions)) | Checks 1, 4 |
 | 8 | Infrastructure as code | Terraform: one `apply` deploys the infrastructure and the code | Runbook |
 | 9 | Design diagram | Below | - |

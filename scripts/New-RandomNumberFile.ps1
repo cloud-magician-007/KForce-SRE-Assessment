@@ -18,7 +18,7 @@
     Defaults to the random_number_container_name Terraform output.
 
 .EXAMPLE
-    export AZURE_CONFIG_DIR="$HOME/.azure-kforce-lab"
+    export AZURE_CONFIG_DIR="$HOME/.azure-assessment"
     pwsh ./scripts/New-RandomNumberFile.ps1
 #>
 [CmdletBinding(SupportsShouldProcess)]

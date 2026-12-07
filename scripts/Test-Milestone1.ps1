@@ -18,18 +18,18 @@
     (service name given by -KeychainService). The value is never printed.
 
     From M4 the Function App is private. The HTTP checks then run from the M4 Web App through
-    its Kudu console, which is inside the Web App's network. The correct-key check is skipped
-    in that mode: sending the key through Kudu would put it in a command line on the Web App.
-    Checks 2 and 3 still prove the key comes from Key Vault.
+    its Kudu console, which is inside the Web App's network. For the correct-key check the key is
+    written to a temporary header file on the Web App and handed to curl with -H @file, so it
+    never appears on a command line or in Kudu's logs; the file is deleted right after.
 
 .EXAMPLE
-    export AZURE_CONFIG_DIR="$HOME/.azure-kforce-lab"
+    export AZURE_CONFIG_DIR="$HOME/.azure-assessment"
     pwsh ./scripts/Test-Milestone1.ps1
 #>
 [CmdletBinding()]
 param(
     [string]$TerraformPath = (Join-Path $PSScriptRoot '../infra/terraform'),
-    [string]$KeychainService = 'kforce-sre-api-key',
+    [string]$KeychainService = 'sre-assessment-api-key',
     [ValidateRange(30, 900)][int]$WarmUpSeconds = 300
 )
 Set-StrictMode -Version Latest
@@ -42,11 +42,6 @@ $results = [System.Collections.Generic.List[object]]::new()
 function Add-Result([string]$Check, [bool]$Passed, [string]$Detail) {
     $results.Add([pscustomobject]@{ Result = ($Passed ? 'PASS' : 'FAIL'); Check = $Check; Detail = $Detail })
     Write-Host ('  {0}  {1}  ({2})' -f ($Passed ? 'PASS' : 'FAIL'), $Check, $Detail) -ForegroundColor ($Passed ? 'Green' : 'Red')
-}
-
-function Add-Skip([string]$Check, [string]$Reason) {
-    $results.Add([pscustomobject]@{ Result = 'SKIP'; Check = $Check; Detail = $Reason })
-    Write-Host ('  SKIP  {0}  ({1})' -f $Check, $Reason) -ForegroundColor Yellow
 }
 
 function Get-ExpectedApiKey([string]$Service) {
@@ -113,12 +108,19 @@ $protectedUrl = $outputs.protected_url.value
 $wrong = Invoke-Endpoint $protectedUrl @{ 'x-api-key' = 'not-the-key' }
 $none = Invoke-Endpoint $protectedUrl
 if ($script:webAppName) {
-    Add-Skip 'GET /api/protected with correct key returns 200' 'Function App is private; the key is not sent through Kudu'
+    # The key reaches curl through a temporary file (same method as the M5 on-demand run).
+    $keyFile = 'data/m1-run/headers.txt'
+    try {
+        Set-KuduFile -AppName $script:webAppName -Path $keyFile -Content "x-api-key: $expectedKey"
+        $command = "curl -s -m 30 -H @%HOME%\data\m1-run\headers.txt $protectedUrl -w ""\nHTTPSTATUS:%{http_code}"""
+        $right = ConvertFrom-KuduCurlOutput -Output (Invoke-KuduCommand -AppName $script:webAppName -Command $command).Output
+    }
+    finally { Remove-KuduFile -AppName $script:webAppName -Path $keyFile }
 }
 else {
     $right = Invoke-Endpoint $protectedUrl @{ 'x-api-key' = $expectedKey }
-    Add-Result 'GET /api/protected with correct key returns 200' ($right.Status -eq 200) "HTTP $($right.Status)"
 }
+Add-Result 'GET /api/protected with correct key returns 200' ($right.Status -eq 200) "HTTP $($right.Status)"
 Add-Result 'GET /api/protected with wrong key returns 401' ($wrong.Status -eq 401) "HTTP $($wrong.Status)"
 Add-Result 'GET /api/protected without key returns 401' ($none.Status -eq 401) "HTTP $($none.Status)"
 
@@ -147,5 +149,4 @@ if ($failed.Count -gt 0) {
     Write-Host "Milestone 1: $($failed.Count) of $($results.Count) checks FAILED" -ForegroundColor Red
     exit 1
 }
-$skipped = @($results | Where-Object Result -EQ 'SKIP').Count
-Write-Host "Milestone 1: all $($results.Count - $skipped) checks passed$(if ($skipped) { " ($skipped skipped)" })" -ForegroundColor Green
+Write-Host "Milestone 1: all $($results.Count) checks passed" -ForegroundColor Green
