@@ -1,0 +1,26 @@
+// Every blob and file request, newest first: who, what, where from and the result.
+// Set callerFilter to part of a user name, app ID or IP address to follow one caller.
+let lookback = 24h;
+let callerFilter = "";
+union isfuzzy=true StorageBlobLogs, StorageFileLogs
+| where TimeGenerated > ago(lookback)
+| extend Service = iff(Type == "StorageBlobLogs", "Blob", "File")
+// File requests over REST log only the account in ObjectKey; the path is taken from Uri.
+| extend Path = iff(countof(ObjectKey, "/") > 1, ObjectKey, strcat(ObjectKey, url_decode(tostring(parse_url(Uri).Path))))
+| extend CallerType = case(
+    isnotempty(RequesterUpn), "User",
+    isnotempty(RequesterAppId), "Application or managed identity",
+    AuthenticationType == "Anonymous", "Anonymous",
+    AuthenticationType == "TrustedAccess", "Azure service (trusted access)",
+    strcat("Other (", AuthenticationType, ")"))
+| extend Caller = case(
+    isnotempty(RequesterUpn), RequesterUpn,
+    isnotempty(RequesterAppId), RequesterAppId,
+    isnotempty(RequesterObjectId), RequesterObjectId,
+    "-")
+| extend CallerIp = iff(CallerIpAddress matches regex @"^\d+\.\d+\.\d+\.\d+:\d+$", tostring(split(CallerIpAddress, ":")[0]), CallerIpAddress)
+| where isempty(callerFilter) or Caller contains callerFilter or CallerIp contains callerFilter
+| project TimeGenerated, Service, OperationName, Path, CallerType, Caller, CallerIp,
+    StatusCode, StatusText, AuthenticationType, UserAgent = UserAgentHeader, CorrelationId
+| order by TimeGenerated desc
+| take 500

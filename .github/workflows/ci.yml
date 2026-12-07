@@ -1,0 +1,87 @@
+name: ci
+
+on:
+  pull_request:
+    branches: [dev, test, stage, main]
+  push:
+    branches: [dev, test, stage, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TF_VERSION: 1.17.3
+  TFLINT_VERSION: v0.66.0
+  GITLEAKS_VERSION: 8.30.1
+  PESTER_VERSION: 6.2.0
+  PSSA_VERSION: 1.25.0
+
+# CI never signs in to Azure: every job is static analysis or unit tests.
+jobs:
+  secrets:
+    name: Secret scan (full history)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Install gitleaks (checksum verified)
+        run: |
+          f="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          base="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}"
+          curl -fsSL -o "$f" "$base/$f"
+          curl -fsSL -o sums.txt "$base/gitleaks_${GITLEAKS_VERSION}_checksums.txt"
+          grep " $f\$" sums.txt | sha256sum -c -
+          tar -xzf "$f" gitleaks
+      - name: Scan
+        run: ./gitleaks git --redact --verbose --config .gitleaks.toml
+
+  terraform:
+    name: Terraform fmt / validate / tflint
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e  # v4.0.1
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+      - uses: terraform-linters/setup-tflint@6ffdbaa3be476b3431f7275c26966ef32ff60337  # v6.3.2
+        with:
+          tflint_version: ${{ env.TFLINT_VERSION }}
+      - name: Checks
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ github.token }}  # avoids API rate limits when tflint downloads plugins
+        run: ./scripts/ci/Invoke-TerraformChecks.ps1
+
+  iac-security:
+    name: IaC security scan (Trivy)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25  # v0.36.0
+        with:
+          scan-type: config
+          scan-ref: infra/terraform
+          severity: HIGH,CRITICAL
+          exit-code: '1'
+
+  powershell:
+    name: PSScriptAnalyzer / Pester
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Install modules
+        shell: pwsh
+        run: |
+          Set-PSRepository PSGallery -InstallationPolicy Trusted
+          Install-Module Pester -RequiredVersion $env:PESTER_VERSION -Scope CurrentUser -Force -SkipPublisherCheck
+          Install-Module PSScriptAnalyzer -RequiredVersion $env:PSSA_VERSION -Scope CurrentUser -Force
+      - name: Lint and unit tests
+        shell: pwsh
+        run: ./scripts/ci/Invoke-PowerShellChecks.ps1 -TestResultPath out/pester.xml

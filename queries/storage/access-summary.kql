@@ -1,0 +1,29 @@
+// Who or what has been accessing blobs and file shares on the storage account.
+// One row per caller and service: identity, how it authenticated, where from, what it did and
+// how many requests failed. People show their user name; managed identities and apps show their
+// application (client) ID.
+let lookback = 24h;
+union isfuzzy=true StorageBlobLogs, StorageFileLogs
+| where TimeGenerated > ago(lookback)
+| extend Service = iff(Type == "StorageBlobLogs", "Blob", "File")
+| extend CallerType = case(
+    isnotempty(RequesterUpn), "User",
+    isnotempty(RequesterAppId), "Application or managed identity",
+    AuthenticationType == "Anonymous", "Anonymous",
+    AuthenticationType == "TrustedAccess", "Azure service (trusted access)",
+    strcat("Other (", AuthenticationType, ")"))
+| extend Caller = case(
+    isnotempty(RequesterUpn), RequesterUpn,
+    isnotempty(RequesterAppId), RequesterAppId,
+    isnotempty(RequesterObjectId), RequesterObjectId,
+    "-")
+| extend CallerIp = iff(CallerIpAddress matches regex @"^\d+\.\d+\.\d+\.\d+:\d+$", tostring(split(CallerIpAddress, ":")[0]), CallerIpAddress)
+| summarize
+    Requests = count(),
+    Failed = countif(toint(StatusCode) >= 400),
+    Operations = make_set(OperationName, 20),
+    IpAddresses = make_set(CallerIp, 10),
+    FirstSeen = min(TimeGenerated),
+    LastSeen = max(TimeGenerated)
+    by Service, CallerType, Caller, AuthenticationType
+| order by Service asc, Requests desc
