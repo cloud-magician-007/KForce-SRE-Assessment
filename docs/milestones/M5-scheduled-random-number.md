@@ -120,7 +120,7 @@ from the cron expression and the time zone.
 ```kusto
 AppTraces
 | where TimeGenerated > ago(7d)
-| where Message startswith "random-number: wrote" or Message has "next 5 occurrences"
+| where Message has "random-number: wrote" or Message has "next 5 occurrences"
 | project TimeGenerated, Message
 | order by TimeGenerated desc
 ```

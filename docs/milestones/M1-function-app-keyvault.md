@@ -77,8 +77,8 @@ sequenceDiagram
   workload account only.
 - The `x-api-key` comparison is fixed-time (SHA-256 then `FixedTimeEquals`), and responses never
   echo the key.
-- Key Vault soft delete (7 days); purge protection is a variable, off while iterating and on for
-  the final deployment.
+- Key Vault soft delete (7 days) and purge protection (on by default; once enabled it cannot be
+  turned off).
 - App Service health check on `/api/health`: an instance that cannot read its secret is taken out
   of rotation.
 
